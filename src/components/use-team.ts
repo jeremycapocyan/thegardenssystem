@@ -21,6 +21,12 @@ import { useWorkspace } from "./workspace-provider";
 import { canManage } from "@/lib/access";
 import type { CutoffRule } from "@/lib/payroll-periods";
 import { type CashData } from "@/lib/balances";
+import {
+  paymentCorrectionPreview,
+  correctPaymentDemo,
+  type PaymentCorrection,
+  type PaymentCorrectionPreview,
+} from "@/lib/staff-payment-correction";
 
 export function useTeam() {
   const ws = useWorkspace();
@@ -347,6 +353,8 @@ export function useTeam() {
         remaining -= amount;
       }
     } else if (action === "pay" || action === "release") {
+      if (next.voided_cash?.some((c) => c.id === id))
+        throw Error("This payment was removed. Use a new payment reference.");
       const prior = next.cash.find((c) => c.id === id);
       if (prior) {
         if (
@@ -469,5 +477,63 @@ export function useTeam() {
       ],
     });
   }
-  return { data, loading, error, refresh, command, preview, changeDemoCutoffs };
+  async function correctPayment(
+    id: string,
+    action: "preview" | "edit" | "void",
+    payload?: PaymentCorrection,
+    expected?: string,
+  ): Promise<PaymentCorrectionPreview> {
+    if (!canManage(ws.profile, "team"))
+      throw Error("Employee and payroll management permission required.");
+    if (ws.mode === "live") {
+      if (!navigator.onLine)
+        throw Error("Reconnect before correcting a payment.");
+      const r = await getBackend()!.rpc("garden_staff_payment_correct", {
+        p_payment: id,
+        p_action: action,
+        p_payload: payload || {},
+        p_expected: expected || null,
+      });
+      if (r.error) throw Error(friendlyError(r.error));
+      if (action !== "preview") {
+        await refresh();
+        await ws.refresh();
+      }
+      return r.data;
+    }
+    const balances = JSON.parse(
+      localStorage.getItem("gardens.balances.sample.v1") || "null",
+    ) || { settings: null, allocations: [], movements: [] };
+    const source = { ...balances, finance: ws.data };
+    const payment = data.cash.find((c) => c.id === id);
+    if (action === "preview") {
+      if (!payment) throw Error("Payment not found.");
+      return paymentCorrectionPreview(payment, data, source);
+    }
+    const result = correctPaymentDemo(
+      data,
+      source,
+      id,
+      action,
+      payload!,
+      expected!,
+    );
+    ws.commitDemoFinance(result.balances.finance);
+    localStorage.setItem(
+      "gardens.balances.sample.v1",
+      JSON.stringify({ ...balances, allocations: result.balances.allocations }),
+    );
+    commit(result.team);
+    return {} as PaymentCorrectionPreview;
+  }
+  return {
+    data,
+    loading,
+    error,
+    refresh,
+    command,
+    preview,
+    changeDemoCutoffs,
+    correctPayment,
+  };
 }

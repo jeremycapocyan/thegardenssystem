@@ -33,6 +33,7 @@ import { PayrollCutoffSummary } from "./payroll-cutoff-summary";
 import { PayrollCutoffSettings } from "./payroll-cutoff-settings";
 import { PayrollGmailSettings } from "./payroll-gmail-settings";
 import { PayrollReportDialog } from "./payroll-report-dialog";
+import { PaymentCorrectionDialog } from "./payment-correction-dialog";
 import { canManage, canViewFinance } from "@/lib/access";
 import { csv, displayDate, money, todayInManila } from "@/lib/finance";
 import {
@@ -105,6 +106,10 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
   const period = employeePeriod(periodReference, team.data.cutoff_rules);
   const [selected, setSelected] = useState("");
   const [reportPayrollId, setReportPayrollId] = useState("");
+  const [correcting, setCorrecting] = useState<{
+    id: string;
+    action: "edit" | "void";
+  } | null>(null);
   const [pay, setPay] = useState<PayrollPreview | null>(null),
     [payLoading, setPayLoading] = useState(false);
   const [editor, setEditor] = useState<TeamEditor | null>(null);
@@ -121,6 +126,23 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
     action: "clock_in" | "clock_out";
   } | null>(null);
   const data = team.data;
+  const openedPayment = useRef("");
+  useEffect(() => {
+    if (!admin) return;
+    const paymentId = new URLSearchParams(window.location.search).get(
+      "payment",
+    );
+    const cash = paymentId && data.cash.find((c) => c.id === paymentId);
+    if (!cash || openedPayment.current === paymentId) return;
+    openedPayment.current = paymentId;
+    setSelected(cash.employee_id);
+    setTab(cash.kind === "salary" ? "payroll" : "requests");
+    setPeriod(
+      data.payroll.find((p) => p.id === cash.payroll_id)?.period_start ||
+        cash.paid_on,
+    );
+    setCorrecting({ id: cash.id, action: "edit" });
+  }, [admin, data.cash, data.payroll]);
   const people = admin
     ? data.employees
     : data.employees.filter((e) => e.profile_id === ws.profile?.id);
@@ -1481,6 +1503,33 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                     </small>
                                   </span>
                                   <Tag>Paid</Tag>
+                                  {admin && (
+                                    <span>
+                                      <button
+                                        className="text-button"
+                                        onClick={() =>
+                                          setCorrecting({
+                                            id: c.id,
+                                            action: "edit",
+                                          })
+                                        }
+                                      >
+                                        Edit payment
+                                      </button>
+                                      {" · "}
+                                      <button
+                                        className="text-button"
+                                        onClick={() =>
+                                          setCorrecting({
+                                            id: c.id,
+                                            action: "void",
+                                          })
+                                        }
+                                      >
+                                        Remove payment
+                                      </button>
+                                    </span>
+                                  )}
                                 </div>
                               ))}
                             {(!statement ||
@@ -1715,6 +1764,33 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                   {money(c.amount_cents - recovered)} remaining
                                 </small>
                               </span>
+                              {admin && (
+                                <span>
+                                  <button
+                                    className="text-button"
+                                    onClick={() =>
+                                      setCorrecting({
+                                        id: c.id,
+                                        action: "edit",
+                                      })
+                                    }
+                                  >
+                                    Edit payment
+                                  </button>
+                                  {" · "}
+                                  <button
+                                    className="text-button"
+                                    onClick={() =>
+                                      setCorrecting({
+                                        id: c.id,
+                                        action: "void",
+                                      })
+                                    }
+                                  >
+                                    Remove payment
+                                  </button>
+                                </span>
+                              )}
                             </div>
                           );
                         })}
@@ -1927,6 +2003,28 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
         />
       )}
       {scanner && <CourtScanner onClose={() => setScanner(false)} />}
+      {admin && correcting && (
+        <PaymentCorrectionDialog
+          key={correcting.id}
+          paymentId={correcting.id}
+          initialAction={correcting.action}
+          onClose={() => setCorrecting(null)}
+          onPreview={() => team.correctPayment(correcting.id, "preview")}
+          onSave={async (action, payload, fingerprint) => {
+            await team.correctPayment(
+              correcting.id,
+              action,
+              payload,
+              fingerprint,
+            );
+            setNotice(
+              action === "void"
+                ? "Payment removed. Linked expense and account assignments reversed."
+                : "Payment, linked expense and account assignments corrected.",
+            );
+          }}
+        />
+      )}
       {admin && reportPayrollId && (
         <PayrollReportDialog
           key={reportPayrollId}

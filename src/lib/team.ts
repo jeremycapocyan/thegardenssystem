@@ -53,6 +53,8 @@ export interface StaffRequest {
   created_at: string;
 }
 export interface StaffCash {
+  voided_at?: string | null;
+  void_reason?: string | null;
   funding_account?: "cash" | "bank" | null;
   id: string;
   employee_id: string;
@@ -123,6 +125,15 @@ export interface Payroll {
   finalized_at: string;
 }
 export interface TeamData {
+  payment_corrections?: {
+    payment_id: string;
+    action: string;
+    reason: string;
+    at: string;
+    before: StaffCash;
+    after: StaffCash | null;
+  }[];
+  voided_cash?: StaffCash[];
   cutoff_rules?: CutoffRule[];
   employees: Employee[];
   schedules: Schedule[];

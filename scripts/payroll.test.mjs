@@ -844,7 +844,7 @@ test("Employee payroll database and permissions", async (t) => {
   );
   await t.test(
     "HR payments atomically assign Cash/Bank, protect allocations and retry without duplicate expenses",
-    async () => {
+    async (paymentTest) => {
       const hr = randomUUID(),
         finance = randomUUID(),
         uid = randomUUID(),
@@ -1026,6 +1026,313 @@ test("Employee payroll database and permissions", async (t) => {
         "bank",
         "cash",
       ]);
+      await paymentTest.test(
+        "audited edits and removals reconcile expenses, account balances, paid totals and frozen reports",
+        async () => {
+          const correction = (
+            actor,
+            id,
+            action = "preview",
+            payload = {},
+            expected = null,
+          ) =>
+            as(
+              actor,
+              async () =>
+                (
+                  await db.query(
+                    "select garden_staff_payment_correct($1,$2,$3,$4) v",
+                    [id, action, JSON.stringify(payload), expected],
+                  )
+                ).rows[0].v,
+            );
+          for (const actor of [uid, viewer, finance])
+            await assert.rejects(
+              correction(actor, pay1.id),
+              (e) => e.code === "42501",
+            );
+          const current = await correction(hr, pay1.id),
+            expenseId = (
+              await db.query(
+                "select id from garden_expenses where staff_payment_id=$1",
+                [pay1.id],
+              )
+            ).rows[0].id;
+          const edited = {
+            account: "cash",
+            paid_on: "2020-01-30",
+            amount_cents: 8000,
+            reference: "Corrected receipt",
+            reason: "Recorded incorrect source and amount",
+          };
+          await assert.rejects(
+            correction(
+              hr,
+              pay1.id,
+              "edit",
+              { ...edited, reason: "" },
+              current.fingerprint,
+            ),
+            /correction reason/,
+          );
+          await assert.rejects(
+            correction(
+              hr,
+              pay1.id,
+              "edit",
+              { ...edited, amount_cents: 10001 },
+              current.fingerprint,
+            ),
+            /remaining approved amount/,
+          );
+          const saved = await correction(
+            hr,
+            pay1.id,
+            "edit",
+            edited,
+            current.fingerprint,
+          );
+          await correction(hr, pay1.id, "edit", edited, current.fingerprint);
+          assert.equal(saved.amount_cents, 8000);
+          assert.equal(saved.current_account, "cash");
+          assert.equal(
+            (
+              await db.query(
+                "select id,amount_cents::int n,paid_on::text d,reference from garden_expenses where staff_payment_id=$1",
+                [pay1.id],
+              )
+            ).rows[0].id,
+            expenseId,
+          );
+          const account = (
+            await db.query(
+              "select account,amount_cents::int n,posted_on::text d from garden_cash_allocations where staff_cash_id=$1",
+              [pay1.id],
+            )
+          ).rows[0];
+          assert.deepEqual(account, {
+            account: "cash",
+            n: 8000,
+            d: "2020-01-30",
+          });
+          await assert.rejects(
+            correction(
+              hr,
+              pay1.id,
+              "edit",
+              { ...edited, amount_cents: 7000 },
+              current.fingerprint,
+            ),
+            /changed/,
+          );
+          const frozen = (
+            await db.query(
+              "select data from garden_payroll_reports where id=$1",
+              [report.id],
+            )
+          ).rows[0].data;
+          assert.equal(frozen.paid_cents, 40000);
+          assert.equal(frozen.balance_cents, 0);
+          const afterEdit = (
+            await db.query("select garden_prepare_payroll_report($1,$2,$3) v", [
+              hr,
+              statement.id,
+              randomUUID(),
+            ])
+          ).rows[0].v.report.data;
+          assert.equal(afterEdit.paid_cents, 38000);
+          assert.equal(afterEdit.balance_cents, 2000);
+          const removed = await correction(
+            hr,
+            pay1.id,
+            "void",
+            { reason: "Duplicate or incorrect payment entry" },
+            saved.fingerprint,
+          );
+          assert.equal(removed.voided, true);
+          await correction(
+            hr,
+            pay1.id,
+            "void",
+            { reason: "Lost response retry" },
+            saved.fingerprint,
+          );
+          assert.equal(
+            (
+              await db.query(
+                "select count(*)::int n from garden_expenses where staff_payment_id=$1",
+                [pay1.id],
+              )
+            ).rows[0].n,
+            0,
+          );
+          assert.equal(
+            (
+              await db.query(
+                "select count(*)::int n from garden_cash_allocations where staff_cash_id=$1",
+                [pay1.id],
+              )
+            ).rows[0].n,
+            0,
+          );
+          assert(
+            (
+              await db.query(
+                "select voided_at from garden_staff_cash where id=$1",
+                [pay1.id],
+              )
+            ).rows[0].voided_at,
+          );
+          assert.equal(
+            (
+              await as(hr, () => db.query("select garden_team_snapshot() v"))
+            ).rows[0].v.cash.some((c) => c.id === pay1.id),
+            false,
+          );
+          const afterVoid = (
+            await db.query("select garden_prepare_payroll_report($1,$2,$3) v", [
+              hr,
+              statement.id,
+              randomUUID(),
+            ])
+          ).rows[0].v.report.data;
+          assert.equal(afterVoid.paid_cents, 30000);
+          assert.equal(afterVoid.balance_cents, 10000);
+          assert.equal(
+            (
+              await as(hr, () =>
+                db.query(
+                  "select garden_payroll_cutoff_summary('2020-01-16') v",
+                ),
+              )
+            ).rows[0].v.employees.find((e) => e.employee_id === eid).paid_cents,
+            30000,
+          );
+          await assert.rejects(command(hr, "pay", pay1), /payment was removed/);
+          const recovered = await correction(hr, first.id);
+          await assert.rejects(
+            correction(
+              hr,
+              first.id,
+              "void",
+              { reason: "Cannot remove recovered funds" },
+              recovered.fingerprint,
+            ),
+            /recovered in finalized payroll/,
+          );
+          await assert.rejects(
+            correction(
+              hr,
+              first.id,
+              "edit",
+              { ...edited, amount_cents: 9000, paid_on: first.paid_on },
+              recovered.fingerprint,
+            ),
+            /Only its account or reference/,
+          );
+          await correction(
+            hr,
+            first.id,
+            "edit",
+            {
+              ...edited,
+              amount_cents: first.amount_cents,
+              paid_on: first.paid_on,
+              account: "bank",
+            },
+            recovered.fingerprint,
+          );
+          const recoveryAfter = (
+            await db.query(
+              "select recovery_cents::int n from garden_payroll where id=$1",
+              [statement.id],
+            )
+          ).rows[0].n;
+          assert.equal(recoveryAfter, 25000);
+          const extra = {
+            ...first,
+            id: randomUUID(),
+            amount_cents: 5000,
+            paid_on: "2020-02-01",
+            reference: "Unrecovered advance",
+          };
+          await command(hr, "release", extra);
+          const extraPreview = await correction(hr, extra.id);
+          assert.equal(extraPreview.recovered_cents, 0);
+          await correction(
+            hr,
+            extra.id,
+            "void",
+            { reason: "Incorrect unrecovered advance" },
+            extraPreview.fingerprint,
+          );
+          assert.equal(
+            (
+              await as(hr, () =>
+                db.query("select garden_payroll_preview($1,'2020-02-01') v", [
+                  eid,
+                ]),
+              )
+            ).rows[0].v.advance_balance_cents,
+            0,
+          );
+          const historical = await correction(hr, pay2.id);
+          await correction(
+            hr,
+            pay2.id,
+            "edit",
+            {
+              ...edited,
+              amount_cents: 30000,
+              account: "cash",
+              paid_on: "2020-01-05",
+              reference: pay2.reference,
+            },
+            historical.fingerprint,
+          );
+          assert.equal(
+            (
+              await db.query(
+                "select count(*)::int n from garden_cash_allocations where staff_cash_id=$1",
+                [pay2.id],
+              )
+            ).rows[0].n,
+            0,
+          );
+          const restore = await correction(hr, pay2.id);
+          await correction(
+            hr,
+            pay2.id,
+            "edit",
+            {
+              ...edited,
+              amount_cents: 30000,
+              account: "cash",
+              paid_on: pay2.paid_on,
+              reference: pay2.reference,
+            },
+            restore.fingerprint,
+          );
+          await assert.rejects(
+            as(admin, () =>
+              db.query(
+                "delete from garden_expenses where staff_payment_id=$1",
+                [pay2.id],
+              ),
+            ),
+            /cannot be edited/,
+          );
+          assert.equal(
+            (
+              await db.query(
+                "select count(*)::int n from garden_audit where record_id=$1 and action='PAYMENT_VOID'",
+                [pay1.id],
+              )
+            ).rows[0].n,
+            1,
+          );
+        },
+      );
     },
   );
   await db.close();

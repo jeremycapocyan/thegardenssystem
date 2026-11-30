@@ -718,7 +718,16 @@ export function FinanceApp({ view }: { view: View }) {
         Historical reimbursement
       </Link>
     ) : record.staff_payment_id ? (
-      <span className="badge neutral">Payroll linked</span>
+      canManage(ws.profile, "team") ? (
+        <Link
+          className="text-link"
+          href={`/team/?payment=${encodeURIComponent(record.staff_payment_id)}`}
+        >
+          Edit in Payroll
+        </Link>
+      ) : (
+        <span className="badge neutral">Payroll linked</span>
+      )
     ) : admin ? (
       <div className="row-actions">
         <button

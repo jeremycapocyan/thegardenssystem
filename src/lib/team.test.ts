@@ -1,5 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { payrollReportFixture } from "../../scripts/report-fixture";
+import { EMPTY_DATA } from "./types";
+import { cashSummary, type CashData } from "./balances";
+import {
+  paymentCorrectionPreview,
+  correctPaymentDemo,
+} from "./staff-payment-correction";
 import {
   demoTeam,
   shiftHours,
@@ -15,6 +22,228 @@ test("semi-monthly boundaries include February and calendar month ends", () => {
   assert.equal(employeePeriod("2028-02-16"), "2028-02-16");
   assert.equal(payrollEnd("2028-02-16"), "2028-02-29");
   assert.equal(payrollEnd("2026-12-16"), "2026-12-31");
+});
+
+test("sample payment corrections reclassify accounts, preserve IDs and reverse only the linked payment", () => {
+  const { data } = payrollReportFixture(),
+    payment = data.cash.find((c) => c.kind === "salary")!;
+  payment.funding_account = "bank";
+  const balances: CashData = {
+    finance: {
+      ...structuredClone(EMPTY_DATA),
+      expenses: [
+        {
+          id: "expense",
+          paid_on: payment.paid_on,
+          category_id: "wages",
+          amount_cents: payment.amount_cents,
+          payment_kind: "operating",
+          reference: payment.reference,
+          notes: "Wages",
+          staff_payment_id: payment.id,
+          fixed_bill_id: null,
+          installment_id: null,
+          due_month: null,
+        },
+      ],
+    },
+    settings: {
+      start_date: "2026-11-01",
+      cash: 1000000,
+      bank: 1000000,
+      booking: 0,
+    },
+    movements: [],
+    allocations: [
+      {
+        id: payment.id,
+        account: "bank",
+        expense_id: "expense",
+        income_id: null,
+        payout_id: null,
+        amount_cents: payment.amount_cents,
+        posted_on: payment.paid_on,
+        staff_cash_id: payment.id,
+      },
+    ],
+  };
+  const p = paymentCorrectionPreview(payment, data, balances),
+    payload = {
+      amount_cents: 100000,
+      paid_on: "2026-11-12",
+      account: "cash" as const,
+      reference: "Correct receipt",
+      reason: "Incorrect payment account",
+    };
+  const edited = correctPaymentDemo(
+    data,
+    balances,
+    payment.id,
+    "edit",
+    payload,
+    p.fingerprint,
+    "2026-11-30",
+  );
+  assert.deepEqual(cashSummary(edited.balances, "2026-11-30").balances, {
+    cash: 900000,
+    bank: 1000000,
+    booking: 0,
+  });
+  assert.equal(edited.balances.finance.expenses[0].id, "expense");
+  assert.equal(edited.balances.finance.expenses.length, 1);
+  assert.equal(edited.balances.allocations[0].posted_on, "2026-11-12");
+  const retry = correctPaymentDemo(
+    edited.team,
+    edited.balances,
+    payment.id,
+    "edit",
+    payload,
+    p.fingerprint,
+    "2026-11-30",
+  );
+  assert.equal(retry.team.payment_corrections?.length, 1);
+  assert.throws(
+    () =>
+      correctPaymentDemo(
+        edited.team,
+        edited.balances,
+        payment.id,
+        "edit",
+        { ...payload, amount_cents: 90000 },
+        p.fingerprint,
+        "2026-11-30",
+      ),
+    /changed/,
+  );
+  const latest = paymentCorrectionPreview(
+    edited.team.cash.find((c) => c.id === payment.id)!,
+    edited.team,
+    edited.balances,
+  );
+  const removed = correctPaymentDemo(
+    edited.team,
+    edited.balances,
+    payment.id,
+    "void",
+    payload,
+    latest.fingerprint,
+    "2026-11-30",
+  );
+  assert.equal(removed.balances.finance.expenses.length, 0);
+  assert.equal(removed.balances.allocations.length, 0);
+  assert.equal(
+    removed.team.cash.some((c) => c.id === payment.id),
+    false,
+  );
+  assert.equal(removed.team.voided_cash?.length, 1);
+  assert.deepEqual(cashSummary(removed.balances, "2026-11-30").balances, {
+    cash: 1000000,
+    bank: 1000000,
+    booking: 0,
+  });
+  assert.deepEqual(removed.team.payroll, data.payroll);
+});
+
+test("sample corrections protect recovered advances and do not repost before opening balances", () => {
+  const { data } = payrollReportFixture(),
+    payment = data.cash.find((c) => c.kind === "advance")!;
+  data.requests.push({
+    id: "request",
+    employee_id: payment.employee_id,
+    kind: "advance",
+    amount_cents: 200000,
+    start_date: null,
+    end_date: null,
+    reason: "Fixture",
+    status: "approved",
+    paid_leave: null,
+    decision_note: "",
+    created_at: payment.created_at,
+  });
+  payment.request_id = "request";
+  data.recoveries = [
+    {
+      id: "recovery",
+      employee_id: payment.employee_id,
+      cash_id: payment.id,
+      payroll_id: data.payroll[0].id,
+      amount_cents: 100000,
+    },
+  ];
+  const balances: CashData = {
+    finance: {
+      ...structuredClone(EMPTY_DATA),
+      expenses: [
+        {
+          id: "expense",
+          paid_on: payment.paid_on,
+          category_id: "wages",
+          amount_cents: payment.amount_cents,
+          payment_kind: "operating",
+          reference: payment.reference,
+          notes: "Advance",
+          staff_payment_id: payment.id,
+          fixed_bill_id: null,
+          installment_id: null,
+          due_month: null,
+        },
+      ],
+    },
+    settings: {
+      start_date: "2026-11-14",
+      cash: 1000000,
+      bank: 1000000,
+      booking: 0,
+    },
+    movements: [],
+    allocations: [],
+  };
+  const p = paymentCorrectionPreview(payment, data, balances),
+    payload = {
+      amount_cents: payment.amount_cents,
+      paid_on: payment.paid_on,
+      account: "bank" as const,
+      reference: payment.reference,
+      reason: "Correct funding account",
+    };
+  assert.throws(
+    () =>
+      correctPaymentDemo(
+        data,
+        balances,
+        payment.id,
+        "void",
+        payload,
+        p.fingerprint,
+      ),
+    /recovered/,
+  );
+  assert.throws(
+    () =>
+      correctPaymentDemo(
+        data,
+        balances,
+        payment.id,
+        "edit",
+        { ...payload, amount_cents: 90000 },
+        p.fingerprint,
+      ),
+    /Only its account/,
+  );
+  const result = correctPaymentDemo(
+    data,
+    balances,
+    payment.id,
+    "edit",
+    payload,
+    p.fingerprint,
+  );
+  assert.equal(result.balances.allocations.length, 0);
+  assert.deepEqual(result.team.recoveries, data.recoveries);
+  assert.equal(
+    result.team.cash.find((c) => c.id === payment.id)?.funding_account,
+    "bank",
+  );
 });
 test("Manila correction inputs convert to UTC and back without device timezone assumptions", () => {
   const value = fromManilaInput("2026-11-10T15:30");
