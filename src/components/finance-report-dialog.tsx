@@ -6,6 +6,7 @@ import { canViewFinance } from "@/lib/access";
 import { getBackend } from "@/lib/backend";
 import { money, periodRange } from "@/lib/finance";
 import { demoRoi, type RoiData } from "@/lib/roi";
+import { executiveReportFileName } from "@/lib/finance-executive";
 import {
   buildFinanceReport,
   financeReportFileName,
@@ -27,12 +28,14 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
     [start, setStart] = useState(initial.start),
     [end, setEnd] = useState(initial.end),
     [asOf, setAsOf] = useState(ws.asOf);
+  const [format, setFormat] = useState<"executive" | "detailed">("executive");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [ready, setReady] = useState<{
       report: FinanceReport;
       url: string;
       pages: number;
+      format: "executive" | "detailed";
     } | null>(null);
   useEffect(() => {
     mounted.current = true;
@@ -115,27 +118,30 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
         source = result.data;
       }
       const report = buildFinanceReport(source, options, ws.mode === "demo");
-      const [{ createFinanceReportPdf }, assets, { PDFDocument }] =
-        await Promise.all([
-          import("@/lib/finance-report-pdf"),
-          Promise.all(
-            [
-              "/fonts/NotoSerif-Regular.ttf",
-              "/fonts/NotoSerif-Bold.ttf",
-              "/brand/gardens-crest.jpg",
-              "/brand/gardens-wordmark.png",
-            ].map(async (path) => {
-              const response = await fetch(path);
-              if (!response.ok)
-                throw Error(
-                  "The branded PDF assets could not be loaded. Retry.",
-                );
-              return new Uint8Array(await response.arrayBuffer());
-            }),
-          ),
-          import("pdf-lib"),
-        ]);
-      const bytes = await createFinanceReportPdf(report, {
+      const [createPdf, assets, { PDFDocument }] = await Promise.all([
+        format === "executive"
+          ? import("@/lib/finance-executive-pdf").then(
+              (m) => m.createExecutiveFinancePdf,
+            )
+          : import("@/lib/finance-report-pdf").then(
+              (m) => m.createFinanceReportPdf,
+            ),
+        Promise.all(
+          [
+            "/fonts/NotoSerif-Regular.ttf",
+            "/fonts/NotoSerif-Bold.ttf",
+            "/brand/gardens-crest.jpg",
+            "/brand/gardens-wordmark.png",
+          ].map(async (path) => {
+            const response = await fetch(path);
+            if (!response.ok)
+              throw Error("The branded PDF assets could not be loaded. Retry.");
+            return new Uint8Array(await response.arrayBuffer());
+          }),
+        ),
+        import("pdf-lib"),
+      ]);
+      const bytes = await createPdf(report, {
         regular: assets[0],
         bold: assets[1],
         crest: assets[2],
@@ -147,7 +153,7 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
           new Blob([new Uint8Array(bytes).buffer], { type: "application/pdf" }),
         );
         urlRef.current = url;
-        setReady({ report, url, pages });
+        setReady({ report, url, pages, format });
       }
     } catch (e) {
       if (mounted.current)
@@ -175,7 +181,7 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
         <div>
           <span className="eyebrow">THE GARDENS · FINANCE</span>
           <h2 id="finance-report-title">Generate PDF report</h2>
-          <p>A complete report with summaries and supporting records.</p>
+          <p>A concise CEO brief with results, analysis and priorities.</p>
         </div>
         <button
           className="icon-button"
@@ -189,6 +195,21 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
       <form onSubmit={(event) => void generate(event)}>
         <fieldset disabled={busy} className="finance-report-fields">
           <legend className="sr-only">Finance report dates</legend>
+          <label className="field">
+            <span>Report style</span>
+            <select
+              value={format}
+              onChange={(e) => {
+                setFormat(e.target.value as "executive" | "detailed");
+                clear();
+              }}
+            >
+              <option value="executive">CEO Brief · 2 pages</option>
+              <option value="detailed">
+                Detailed report · supporting records
+              </option>
+            </select>
+          </label>
           <label className="field">
             <span>Reporting period</span>
             <select
@@ -256,14 +277,15 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
         <div className="finance-report-coverage">
           <strong>Included in the PDF</strong>
           <p>
-            Income, expenses, net income, owner shares, charts, category totals,
-            daily cash movement, complete income and payment ledgers, fixed
-            bills, installments, owner settlements, capital and ROI.
+            {format === "executive"
+              ? "Two A4 pages: key results, partner-funded cost reconciliation, payment-category chart, cash balances, obligations, owner allocations and three management priorities."
+              : "Complete supporting records: income and payment ledgers, charts, daily movements, fixed bills, installments, owner settlements, capital and ROI."}
           </p>
           <p>
-            All categories are included. Screen search and category filters do
-            not limit this report. Bill, installment, ROI and settlement payment
-            balances use the as-of date.
+            All categories are included. Screen filters do not limit the report.
+            Balances and settlement payments use the as-of date. Analysis
+            reflects recorded data; exporting does not finalize settlements or
+            make payments.
           </p>
           <p>
             Monthly owner entitlements use each entire calendar month. Linked
@@ -288,7 +310,11 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
             aria-label="Finance PDF ready"
             role="status"
           >
-            <strong>Your {ready.pages}-page PDF is ready</strong>
+            <strong>
+              Your {ready.pages}-page{" "}
+              {ready.format === "executive" ? "CEO Brief" : "detailed PDF"} is
+              ready
+            </strong>
             <p>
               {ready.report.options.start} to {ready.report.options.end} · All
               amounts in Philippine pesos
@@ -298,7 +324,8 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
                 Income <b>{money(ready.report.cash.income)}</b>
               </span>
               <span>
-                Expenses <b>{money(ready.report.cash.expense)}</b>
+                Expenses counted for payouts{" "}
+                <b>{money(ready.report.payoutExpenses)}</b>
               </span>
               <span>
                 Income available for payouts{" "}
@@ -309,7 +336,11 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
               <a
                 className="button primary"
                 href={ready.url}
-                download={financeReportFileName(ready.report)}
+                download={
+                  ready.format === "executive"
+                    ? executiveReportFileName(ready.report)
+                    : financeReportFileName(ready.report)
+                }
               >
                 <Download size={16} />
                 Download PDF
@@ -326,8 +357,11 @@ export function FinanceReportDialog({ onClose }: { onClose: () => void }) {
             </div>
             {ready.report.warnings.length > 0 && (
               <p>
-                {ready.report.warnings.length} item(s) to review are listed at
-                the end of the PDF. Every recorded transaction remains included.
+                {ready.report.warnings.length} supporting-record check(s) need
+                review.
+                {ready.format === "executive"
+                  ? " Generate the Detailed report for the full list."
+                  : " See the checks at the end of the PDF."}
               </p>
             )}
           </section>

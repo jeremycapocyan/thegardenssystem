@@ -10,6 +10,11 @@ import {
 import { createFinanceReportPdf } from "./finance-report-pdf";
 import { loadTimesheetPdfAssets } from "./timesheet-pdf-assets";
 import { EMPTY_DATA } from "./types";
+import {
+  executiveAnalysis,
+  executiveReportFileName,
+} from "./finance-executive";
+import { createExecutiveFinancePdf } from "./finance-executive-pdf";
 const options = {
   start: "2026-11-01",
   end: "2026-11-30",
@@ -21,6 +26,139 @@ const source = () => ({
   roi: demoRoi(),
   generated_at: "2026-12-01T02:00:00Z",
   prepared_by: "Fictional sample administrator",
+});
+test("CEO brief keeps payout costs, raw operating result and partner debt distinct", () => {
+  const r = buildFinanceReport(source(), options, true);
+  r.cash.income = 27150000;
+  r.cash.expense = 33028004;
+  r.cash.net = -5878004;
+  r.distribution.funded_purchases_cents = 15104000;
+  r.distribution.reimbursed_cost_cents = 0;
+  r.distribution.payout_basis_cents = 9225996;
+  r.payoutExpenses = 17924004;
+  const a = executiveAnalysis(r);
+  assert.match(a.assessment, /92,259.96/);
+  assert.match(a.adjustment, /151,040.00/);
+  assert.match(a.adjustment, /58,780.04/);
+  assert.equal(a.fullMonth, true);
+  assert.equal(a.complete, true);
+  assert.equal(a.priorities.length, 3);
+  assert.equal(
+    a.partnerDebt,
+    r.partnerCashAdvances.reduce((n, p) => n + p.remaining, 0),
+  );
+  assert.match(executiveReportFileName(r), /CEO-Finance.*SAMPLE\.pdf$/);
+});
+test("CEO analysis handles no records, negative receipts and partial periods without invented growth", () => {
+  const s = {
+    ...source(),
+    finance: structuredClone(EMPTY_DATA),
+    roi: { capital: [], exclusions: [] },
+  };
+  const empty = buildFinanceReport(s, options);
+  assert.match(
+    executiveAnalysis(empty).assessment,
+    /No income or business payments/,
+  );
+  assert.equal(executiveAnalysis(empty).margin, null);
+  s.finance.income.push({
+    id: "return",
+    business_date: "2026-11-03",
+    category_id: "refund",
+    amount_cents: -10001,
+    notes: "Refund correction",
+  });
+  const r = buildFinanceReport(s, {
+    ...options,
+    start: "2026-11-03",
+    end: "2026-11-03",
+    period: "daily",
+  });
+  const a = executiveAnalysis(r);
+  assert.equal(a.margin, null);
+  assert.equal(a.fullMonth, false);
+  assert.match(a.assessment, /100.01/);
+  assert.match(a.assessment, /shares.*zero/);
+  assert.equal(
+    executiveAnalysis(
+      buildFinanceReport(s, {
+        ...options,
+        end: "2026-12-05",
+        period: "custom",
+      }),
+    ).complete,
+    false,
+  );
+});
+test("CEO priorities surface frozen settlement changes and exclude unassigned money from funds", () => {
+  const r = buildFinanceReport(source(), options);
+  r.ownerMonths[0].owners[0].needsReview = true;
+  r.balances = {
+    available: true,
+    balances: { cash: 500, bank: 0, booking: 0 },
+    total: 500,
+    entries: [],
+    unassignedIn: 1000,
+    unassignedOut: 2000,
+    unassignedRefunds: 3000,
+    asOf: options.asOf,
+  } as NonNullable<typeof r.balances>;
+  const a = executiveAnalysis(r);
+  assert.equal(a.priorities[0].title, "Review changed owner settlements");
+  assert.equal(a.priorities[1].title, "Reconcile account assignments");
+  assert.equal(a.allocationGap, 6000);
+  assert.equal(a.balances?.total, 500);
+});
+test("CEO payment concentration retains all categories without confusing payout adjustments", () => {
+  const r = buildFinanceReport(source(), options);
+  r.expenseCategories = Array.from({ length: 7 }, (_, i) => ({
+    name: "Category " + i,
+    amount: 700 - i * 100,
+    count: 1,
+  }));
+  const a = executiveAnalysis(r);
+  assert.equal(a.categories.length, 5);
+  assert.equal(a.categories.at(-1)?.name, "Other categories");
+  assert.equal(
+    a.categories.reduce((n, c) => n + c.amount, 0),
+    2800,
+  );
+});
+test("CEO PDF always has two portrait A4 pages for empty, signed and long-text reports", async () => {
+  const assets = await loadTimesheetPdfAssets();
+  const s = source();
+  s.prepared_by = "Long administrator name ".repeat(30);
+  s.finance.categories.forEach(
+    (c) =>
+      (c.name = "Long payment category with accented names María José ".repeat(
+        12,
+      )),
+  );
+  const reports = [
+    buildFinanceReport(s, options, true),
+    buildFinanceReport(
+      {
+        ...s,
+        finance: structuredClone(EMPTY_DATA),
+        roi: { capital: [], exclusions: [] },
+      },
+      options,
+      true,
+    ),
+  ];
+  reports[0].cash.income = -100;
+  reports[0].distribution.payout_basis_cents = -100;
+  for (const r of reports) {
+    const pdf = await PDFDocument.load(
+      await createExecutiveFinancePdf(r, assets),
+    );
+    assert.equal(pdf.getPageCount(), 2);
+    for (const page of pdf.getPages()) {
+      assert.equal(page.getWidth(), PageSizes.A4[0]);
+      assert.equal(page.getHeight(), PageSizes.A4[1]);
+    }
+    assert.match(pdf.getTitle()!, /CEO Finance Brief/);
+  }
 });
 test("finance PDF totals reconcile to all detailed records and expense categories without counting payouts as expenses", () => {
   const r = buildFinanceReport(source(), options);
