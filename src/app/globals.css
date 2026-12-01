@@ -3334,6 +3334,7 @@ td > strong {
 
 /* Operating results and owner distributions are deliberately separate. */
 .payout-reconciliation { padding: 1.5rem; }
+.partner-cost-note { display: block; padding: .5rem; background: var(--cream); border-left: 3px solid var(--gold); line-height: 1.5; }
 .payout-reconciliation h2 { margin-bottom: 1rem; font-size: 1.15rem; }
 .payout-reconciliation > p { margin-top: 1rem; line-height: 1.6; }
 .payout-reconciliation .payment-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; padding: 0; }

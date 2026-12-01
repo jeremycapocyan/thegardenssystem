@@ -1,5 +1,11 @@
 "use client";
-import { distributionBasis, distributionCsvRows } from "@/lib/distribution";
+import {
+  distributionBasis,
+  distributionCsvRows,
+  payoutExpenseTotal,
+  partnerFundedExpenses,
+} from "@/lib/distribution";
+import { PayoutExpenseSummary } from "./payout-expense-summary";
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -582,6 +588,11 @@ export function FinanceApp({ view }: { view: View }) {
   const admin = canManage(ws.profile, "finance");
   const summary = totals(ws.data, range.start, range.end);
   const distribution = distributionBasis(ws.data, range.start, range.end);
+  const payoutExpenses = payoutExpenseTotal(summary.expense, distribution);
+  const fundedExpenses = useMemo(
+    () => partnerFundedExpenses(ws.data, range.end),
+    [ws.data, range.end],
+  );
   const shares = ownerShares(distribution.payout_basis_cents);
   const categoryName = (id: string) =>
     ws.data.categories.find((c) => c.id === id)?.name || "Unknown category";
@@ -810,6 +821,8 @@ export function FinanceApp({ view }: { view: View }) {
           "Type",
           "Due month",
           "Amount (PHP)",
+          "Partner-funded portion (PHP)",
+          "Cost awaiting partner repayment at period end (PHP)",
           "Reference",
           "Notes",
         ],
@@ -819,6 +832,8 @@ export function FinanceApp({ view }: { view: View }) {
           r.payment_kind,
           r.due_month || "",
           (r.amount_cents / 100).toFixed(2),
+          ((fundedExpenses.get(r.id)?.funded_cents || 0) / 100).toFixed(2),
+          ((fundedExpenses.get(r.id)?.deferred_cents || 0) / 100).toFixed(2),
           r.reference,
           r.notes,
         ]),
@@ -896,7 +911,8 @@ export function FinanceApp({ view }: { view: View }) {
           "Period start",
           "Period end",
           "Income (PHP)",
-          "Expenses (PHP)",
+          "Recorded payments (PHP)",
+          "Expenses counted for payouts (PHP)",
           "Recorded operating result (PHP)",
           "Income available for payouts (PHP)",
           "Genesis (PHP)",
@@ -908,6 +924,7 @@ export function FinanceApp({ view }: { view: View }) {
           range.end,
           summary.income / 100,
           summary.expense / 100,
+          payoutExpenses / 100,
           summary.net / 100,
           distribution.payout_basis_cents / 100,
           shares.Genesis / 100,
@@ -915,13 +932,16 @@ export function FinanceApp({ view }: { view: View }) {
           shares.Jeremy / 100,
         ],
       ];
-    if (view === "dashboard" || view === "payouts")
+    if (view === "dashboard" || view === "payouts" || view === "expenses")
       rows.push(
         [],
         ...distributionCsvRows(
           view === "payouts"
             ? distributionBasis(ws.data, month, monthEnd(month))
             : distribution,
+          view === "payouts"
+            ? totals(ws.data, month, monthEnd(month)).expense
+            : summary.expense,
         ),
       );
     if (view === "installments" || view === "dashboard")
@@ -1221,9 +1241,9 @@ export function FinanceApp({ view }: { view: View }) {
                   icon={ArrowDownLeft}
                 />
                 <Stat
-                  label="Business expenses"
-                  value={summary.expense}
-                  note="Operating costs, bills & installments"
+                  label="Expenses counted for payouts"
+                  value={payoutExpenses}
+                  note={`Recorded payments ${money(summary.expense)} · partner-funded costs adjusted`}
                   icon={ArrowUpRight}
                 />
                 <Stat
@@ -1236,7 +1256,7 @@ export function FinanceApp({ view }: { view: View }) {
               </div>
               <dl
                 className="payment-breakdown"
-                aria-label="Business expense breakdown"
+                aria-label="Recorded payment breakdown"
               >
                 <div>
                   <dt>Operating expenses</dt>
@@ -1251,43 +1271,15 @@ export function FinanceApp({ view }: { view: View }) {
                   <dd>{money(summary.installment)}</dd>
                 </div>
               </dl>
-              <section
-                className="panel payout-reconciliation"
-                aria-label="Payout basis reconciliation"
-              >
-                <h2>How the payout amount is calculated</h2>
-                <dl className="payment-breakdown">
-                  <div>
-                    <dt>Recorded operating result</dt>
-                    <dd>{money(distribution.operating_result_cents)}</dd>
-                  </div>
-                  <div>
-                    <dt>Add partner-funded purchases</dt>
-                    <dd>{money(distribution.funded_purchases_cents)}</dd>
-                  </div>
-                  <div>
-                    <dt>Less costs repaid to partners</dt>
-                    <dd>{money(distribution.reimbursed_cost_cents)}</dd>
-                  </div>
-                  <div>
-                    <dt>Income available for payouts</dt>
-                    <dd>{money(distribution.payout_basis_cents)}</dd>
-                  </div>
-                </dl>
-                <p>
-                  Operating result is income less recorded expenses. Linked
-                  partner-funded costs reduce owner shares as Gardens repays the
-                  partner. Cash balances still follow actual supplier and
-                  partner payments. Unused advance returned:{" "}
-                  {money(distribution.unused_return_cents)}; no payout
-                  deduction.
-                </p>
-              </section>
+              <PayoutExpenseSummary
+                recordedExpenses={summary.expense}
+                distribution={distribution}
+              />
               <div className="analytics-grid">
                 <section className="panel cash-panel">
                   <div className="panel-heading">
                     <div>
-                      <h2>Income, expenses & payout basis</h2>
+                      <h2>Income, recorded payments & payout basis</h2>
                       <p>
                         {period === "daily"
                           ? "The latest 30 days"
@@ -1303,7 +1295,7 @@ export function FinanceApp({ view }: { view: View }) {
                       </span>
                       <span>
                         <i className="expense-dot" />
-                        Expenses
+                        Recorded payments
                       </span>
                       <span>
                         <i className="net-dot" />
@@ -1317,7 +1309,9 @@ export function FinanceApp({ view }: { view: View }) {
                   <div className="panel-heading">
                     <div>
                       <h2>Where the money goes</h2>
-                      <p>Expenses for the selected period</p>
+                      <p>
+                        Recorded payments, including partner-funded purchases
+                      </p>
                     </div>
                   </div>
                   <ExpenseMix entries={spending} />
@@ -1437,13 +1431,13 @@ export function FinanceApp({ view }: { view: View }) {
                   label={
                     view === "income"
                       ? "Income this period"
-                      : "Payments this period"
+                      : "Expenses counted for payouts"
                   }
-                  value={view === "income" ? summary.income : summary.expense}
+                  value={view === "income" ? summary.income : payoutExpenses}
                   note={
                     view === "income"
                       ? "Onda imports are recorded per transaction"
-                      : "Owner payouts are recorded separately"
+                      : `Recorded business payments: ${money(summary.expense)}`
                   }
                   icon={view === "income" ? ArrowDownLeft : ArrowUpRight}
                   accent
@@ -1464,6 +1458,12 @@ export function FinanceApp({ view }: { view: View }) {
                   </div>
                 </div>
               </div>
+              {view === "expenses" && (
+                <PayoutExpenseSummary
+                  recordedExpenses={summary.expense}
+                  distribution={distribution}
+                />
+              )}
               <section className="panel">
                 <div className="table-toolbar">
                   <div className="search-field">
@@ -1555,7 +1555,7 @@ export function FinanceApp({ view }: { view: View }) {
                       { label: "Category / agreement" },
                       { label: "Payment type" },
                       { label: "Due month" },
-                      { label: "Amount", number: true },
+                      { label: "Recorded payment", number: true },
                       { label: "", number: true },
                     ]}
                     rows={filteredExpenses.map((r) => ({
@@ -1578,6 +1578,16 @@ export function FinanceApp({ view }: { view: View }) {
                                   )?.name
                                 : r.notes || "Everyday business cost"}
                           </small>
+                          {fundedExpenses.has(r.id) && (
+                            <small className="partner-cost-note">
+                              Partner funded:{" "}
+                              {money(fundedExpenses.get(r.id)!.funded_cents)} ·
+                              Cost awaiting repayment:{" "}
+                              {money(fundedExpenses.get(r.id)!.deferred_cents)}{" "}
+                              through {displayDate(range.end)}. Deducted for
+                              payouts through partner repayments.
+                            </small>
+                          )}
                         </div>,
                         <Badge>
                           {r.payment_kind === "fixed"

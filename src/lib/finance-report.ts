@@ -1,4 +1,4 @@
-import { distributionBasis } from "./distribution";
+import { distributionBasis, payoutExpenseTotal } from "./distribution";
 import type { Dataset, Period } from "./types";
 import type { RoiData } from "./roi";
 import { emptyPartnerCash, partnerCashSummary } from "./partner-cash";
@@ -308,6 +308,10 @@ export function buildFinanceReport(
     paidToOwners,
     retained: cash.net - paidToOwners,
     distribution: distributionBasis(data, start, end),
+    payoutExpenses: payoutExpenseTotal(
+      cash.expense,
+      distributionBasis(data, start, end),
+    ),
     shares: ownerShares(distributionBasis(data, start, end).payout_basis_cents),
     income,
     expenses,

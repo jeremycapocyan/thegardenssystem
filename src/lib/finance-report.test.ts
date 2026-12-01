@@ -37,6 +37,16 @@ test("finance PDF totals reconcile to all detailed records and expense categorie
     r.cash.operating + r.cash.fixed + r.cash.installment,
   );
   assert.equal(r.cash.net, r.cash.income - r.cash.expense);
+  assert.equal(
+    r.payoutExpenses,
+    r.cash.expense -
+      r.distribution.funded_purchases_cents +
+      r.distribution.reimbursed_cost_cents,
+  );
+  assert.equal(
+    r.cash.income - r.payoutExpenses,
+    r.distribution.payout_basis_cents,
+  );
   assert.equal(r.retained, r.cash.net - r.paidToOwners);
   assert.equal(
     r.expenseCategories.reduce((n, c) => n + c.amount, 0),

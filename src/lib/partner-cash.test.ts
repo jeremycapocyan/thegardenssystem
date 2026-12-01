@@ -2,6 +2,9 @@ import {
   distributionBasis,
   distributionEvidenceKey,
   partnerCostLedger,
+  payoutExpenseTotal,
+  partnerFundedExpenses,
+  distributionCsvRows,
 } from "./distribution";
 import { ownerShares, totals, settlements } from "./finance";
 import test from "node:test";
@@ -404,6 +407,13 @@ test("payout basis defers only funded costs, then deducts actual cost reimbursem
   let basis = distributionBasis(f.data, "2020-01-01", "2020-01-31");
   assert.equal(totals(f.data, "2020-01-01", "2020-01-31").net, 6000000);
   assert.equal(basis.funded_purchases_cents, 2500000);
+  assert.equal(payoutExpenseTotal(4000000, basis), 1500000);
+  const expenseId = f.data.expenses[0].id;
+  assert.deepEqual(partnerFundedExpenses(f.data, "2020-01-31").get(expenseId), {
+    funded_cents: 2500000,
+    reimbursed_cents: 0,
+    deferred_cents: 2500000,
+  });
   assert.equal(basis.payout_basis_cents, 8500000);
   assert.deepEqual(ownerShares(basis.payout_basis_cents), {
     Genesis: 3400000,
@@ -423,6 +433,21 @@ test("payout basis defers only funded costs, then deducts actual cost reimbursem
   basis = distributionBasis(f.data, "2020-02-01", "2020-02-29");
   assert.equal(basis.operating_result_cents, 0);
   assert.equal(basis.reimbursed_cost_cents, 1000000);
+  assert.equal(payoutExpenseTotal(0, basis), 1000000);
+  assert.deepEqual(partnerFundedExpenses(f.data, "2020-02-29").get(expenseId), {
+    funded_cents: 2500000,
+    reimbursed_cents: 1000000,
+    deferred_cents: 1500000,
+  });
+  assert.equal(
+    partnerFundedExpenses(f.data, "2020-01-31").get(expenseId)?.deferred_cents,
+    2500000,
+  );
+  assert(
+    distributionCsvRows(basis, 0).some(
+      (r) => r[0] === "Expenses counted for payouts PHP" && r[1] === 10000,
+    ),
+  );
   assert.equal(basis.unused_return_cents, 0);
   assert.equal(basis.payout_basis_cents, -1000000);
   assert.equal(basis.distributable_cents, 0);
@@ -535,6 +560,7 @@ test("finance report reconciles repayment-adjusted shares while retaining actual
     },
   );
   assert.equal(r.cash.net, -1499999);
+  assert.equal(r.payoutExpenses, 0);
   assert.equal(r.distribution.payout_basis_cents, 1000001);
   assert.equal(
     Object.values(r.shares).reduce((a, b) => a + b, 0),

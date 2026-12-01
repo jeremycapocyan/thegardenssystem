@@ -4,6 +4,7 @@ import { displayDate, displayMonth, money } from "./finance";
 import type { TimesheetPdfAssets } from "./timesheet-pdf";
 import type { FinanceReport } from "./finance-report";
 import { ACCOUNTS, type CashAccount } from "./balances";
+import { partnerFundedExpenses } from "./distribution";
 
 type Column = { label: string; weight: number; right?: boolean };
 type Row = { cells: string[]; total?: boolean };
@@ -291,7 +292,7 @@ export async function createFinanceReportPdf(
   );
   const cards = [
     ["Income", r.cash.income],
-    ["Business expenses", r.cash.expense],
+    ["Expenses counted for payouts", r.payoutExpenses],
     ["Payout basis", r.distribution.payout_basis_cents],
     ["Owner cash payouts", r.paidToOwners],
   ] as const;
@@ -322,7 +323,7 @@ export async function createFinanceReportPdf(
     ["Operating expenses", r.cash.operating, false],
     ["Fixed-bill payments", r.cash.fixed, false],
     ["Installment payments", r.cash.installment, false],
-    ["Total business expenses", r.cash.expense, true],
+    ["Total recorded payments", r.cash.expense, true],
     ["Operating result", r.cash.net, true],
     ["Distributable for owners", r.distribution.distributable_cents, false],
     ["Loss shown separately", Math.max(0, -r.cash.net), false],
@@ -384,17 +385,19 @@ export async function createFinanceReportPdf(
     "Income available for payouts",
     [col("Calculation", 70), col("PHP", 30, true)],
     [
+      row("Recorded business payments", money(r.cash.expense)),
       row(
-        "Recorded operating result: income less recorded expenses",
-        money(r.distribution.operating_result_cents),
-      ),
-      row(
-        "Add linked partner-funded purchases",
+        "Less partner-funded purchases",
         money(r.distribution.funded_purchases_cents),
       ),
       row(
-        "Less cost reimbursed to partners",
+        "Add costs repaid to partners",
         money(r.distribution.reimbursed_cost_cents),
+      ),
+      row("Expenses counted for payouts", money(r.payoutExpenses)),
+      row(
+        "Recorded operating result: income less recorded expenses",
+        money(r.distribution.operating_result_cents),
       ),
       row(
         "Income available for payouts",
@@ -654,8 +657,12 @@ export async function createFinanceReportPdf(
       { cells: ["TOTAL INCOME", "", money(r.cash.income), ""], total: true },
     ],
   );
+  const fundedCosts = partnerFundedExpenses(
+    { partner_cash: r.partnerCash, expenses: r.expenses },
+    r.options.asOf,
+  );
   table(
-    "Expense payment details",
+    "Recorded business payment details",
     [
       col("Paid on", 10),
       col("Category", 13),
@@ -682,12 +689,12 @@ export async function createFinanceReportPdf(
           b ? `${b.code}\n${b.name}` : a ? `${a.code}\n${a.name}` : "-",
           e.due_month?.slice(0, 7) || "-",
           e.reference || "-",
-          `${e.notes || "-"}${e.staff_payment_id ? "\nLinked wages payment" : ""}`,
+          `${e.notes || "-"}${e.staff_payment_id ? "\nLinked wages payment" : ""}${fundedCosts.has(e.id) ? `\nPartner funded ${money(fundedCosts.get(e.id)!.funded_cents)}; cost awaiting repayment ${money(fundedCosts.get(e.id)!.deferred_cents)} as of ${r.options.asOf}. Counted for payouts through partner repayments.` : ""}`,
         );
       }),
       {
         cells: [
-          "TOTAL EXPENSES",
+          "TOTAL RECORDED PAYMENTS",
           "",
           "",
           money(r.cash.expense),

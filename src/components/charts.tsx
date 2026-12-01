@@ -44,9 +44,9 @@ export function CashFlowChart({
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Income and expenses by period, with a repayment-adjusted owner payout trend line"
+        aria-label="Income and recorded payments by period, with a repayment-adjusted owner payout trend line"
       >
-        <title>Income, expenses and owner payout basis</title>
+        <title>Income, recorded payments and owner payout basis</title>
         {Array.from({ length: 5 }, (_, i) => {
           const amount = max - ((max - min) * i) / 4;
           return (
@@ -101,7 +101,7 @@ export function CashFlowChart({
                 fill="var(--gold)"
               >
                 <title>
-                  {p.label}: expenses {money(p.expense)}
+                  {p.label}: recorded payments {money(p.expense)}
                 </title>
               </rect>
               {(i === points.length - 1 ||
@@ -178,7 +178,7 @@ export function ExpenseMix({
         aria-label={
           total
             ? visible.map((e) => `${e.name}: ${money(e.amount)}`).join("; ")
-            : "No expenses in the selected period"
+            : "No recorded payments in the selected period"
         }
         style={{
           background: total
@@ -187,7 +187,7 @@ export function ExpenseMix({
         }}
       >
         <div>
-          <span>Total expenses</span>
+          <span>Recorded payments</span>
           <strong>{money(total)}</strong>
         </div>
       </div>
