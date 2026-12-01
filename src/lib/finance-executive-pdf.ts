@@ -274,7 +274,7 @@ export async function createExecutiveFinancePdf(
   );
   card(
     "Tracked cash & accounts",
-    a.balances ? money(a.balances.total) : "Not configured",
+    a.balances ? money(a.balances.total) : "Unavailable",
     m + cardWidth + 12,
     212,
     cardWidth,
@@ -381,7 +381,7 @@ export async function createExecutiveFinancePdf(
       ? `Account assignments need review: receipts ${money(a.balances!.unassignedIn)}, payments ${money(a.balances!.unassignedOut)}, refunds ${money(a.balances!.unassignedRefunds)}. These are excluded above.`
       : a.balances
         ? "Tracked funds reflect opening balances and assigned money movements. Reconcile with cash counts, bank and booking statements; balances are not payout income."
-        : "Opening balances are not configured. Do not interpret unavailable balances as zero funds.",
+        : `${a.balanceExplanation} Unavailable does not mean zero funds.`,
     m,
     211,
     cw,

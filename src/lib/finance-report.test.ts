@@ -124,6 +124,24 @@ test("CEO payment concentration retains all categories without confusing payout 
     2800,
   );
 });
+test("CEO historical cash dates distinguish tracking not yet started from missing setup", () => {
+  const r = buildFinanceReport(
+    {
+      ...source(),
+      balances: {
+        settings: { start_date: "2026-12-01", cash: 100, bank: 0, booking: 0 },
+        allocations: [],
+        movements: [],
+      },
+    },
+    { ...options, asOf: "2026-11-30" },
+  );
+  const a = executiveAnalysis(r);
+  assert.equal(a.balances, null);
+  assert.match(a.balanceExplanation, /starts on 2026-12-01/);
+  assert.doesNotMatch(a.balanceExplanation, /not configured/);
+  assert.equal(r.balances?.available, false);
+});
 test("CEO PDF always has two portrait A4 pages for empty, signed and long-text reports", async () => {
   const assets = await loadTimesheetPdfAssets();
   const s = source();

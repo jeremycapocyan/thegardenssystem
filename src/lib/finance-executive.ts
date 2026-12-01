@@ -28,6 +28,9 @@ export function executiveAnalysis(r: FinanceReport) {
     0,
   );
   const balances = r.balances?.available ? r.balances : null;
+  const balanceExplanation = r.balanceData?.settings
+    ? `Cash tracking starts on ${r.balanceData.settings.start_date}, after the selected balance date. Earlier account balances are unavailable.`
+    : "Cash/account opening balances are not configured. Available funds cannot be assessed from this report.";
   const allocationGap = balances
     ? balances.unassignedIn +
       balances.unassignedOut +
@@ -75,8 +78,7 @@ export function executiveAnalysis(r: FinanceReport) {
   if (!balances)
     priorities.push({
       title: "Establish the cash position",
-      detail:
-        "Cash/account opening balances are not configured. Available funds cannot be assessed from this report.",
+      detail: balanceExplanation,
     });
   else if (allocationGap)
     priorities.push({
@@ -149,6 +151,7 @@ export function executiveAnalysis(r: FinanceReport) {
     overdueInstallments,
     overduePartners,
     balances,
+    balanceExplanation,
     allocationGap,
     settlementReview,
     priorities: priorities.slice(0, 3),
