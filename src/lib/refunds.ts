@@ -266,7 +266,7 @@ export function validateRefundForm(
     email,
     name,
     phone,
-    booking_reference: str("booking_reference", 100),
+    booking_reference: str("booking_reference", 100).toUpperCase(),
     service: service as RefundForm["service"],
     court: service === "court" ? court : "",
     starts_at,

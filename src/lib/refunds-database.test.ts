@@ -34,7 +34,7 @@ test("refund requests, credits and closing checks preserve one financial posting
     await one("select id from garden_categories where name='Court rental'")
   ).id;
   const now = new Date(),
-    day = now.toISOString().slice(0, 10),
+    day = new Date(now.valueOf() + 8 * 3600000).toISOString().slice(0, 10),
     start = new Date(now.valueOf() - 3600000).toISOString(),
     end = now.toISOString();
   const submit = async (resolution = "refund") => {
@@ -484,6 +484,45 @@ test("refund requests, credits and closing checks preserve one financial posting
         ]),
         /Too many/,
       );
+    },
+  );
+  await t.test(
+    "the same receipt can cover different bookings without merging their requests",
+    async () => {
+      const first = await submit();
+      const original = await one(
+        "select * from garden_refund_requests where id=$1",
+        [first],
+      );
+      const data = {
+        ...original.data,
+        court: "2",
+        booking_reference: "BK-SECOND-COURT",
+      };
+      let second = "";
+      for (let n = 0; n < 2; n++) {
+        const id = randomUUID();
+        await db.query("select garden_refund_reserve($1,$2,$3,$4)", [
+          id,
+          id.replaceAll("-", "").repeat(2),
+          id.replaceAll("-", "").repeat(2),
+          "c".repeat(64),
+        ]);
+        const saved = (
+          await one("select garden_refund_submit($1,$2,$3,$4,$5) v", [
+            id,
+            JSON.stringify(data),
+            id,
+            original.receipt_sha,
+            "c".repeat(64),
+          ])
+        ).v;
+        if (n === 0) {
+          assert.equal(saved.id, id);
+          assert.notEqual(saved.id, first);
+          second = saved.id;
+        } else assert.equal(saved.id, second);
+      }
     },
   );
   await t.test(

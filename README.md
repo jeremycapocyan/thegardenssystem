@@ -138,7 +138,7 @@ Approval reserves the verified full customer payment including Onda fees for one
 
 Vouchers have unique codes and no expiry. Issuance/redemption changes credit only; it creates no new income, expense or account movement. Record extra money actually collected separately. Booking-value claims cover original bookings, replacement bookings and voucher redemptions, preventing the same value from being reused. Unused voucher voids and redemption corrections retain history. Customer references and bank details never enter general finance snapshots or PDFs; financial aggregates, actual refund references and unused credit do.
 
-Apply additive migration `202612030001_refunds_reconciliation.sql`. Existing applied migrations and finance amounts remain unchanged. Production verification must not create customer requests, vouchers, payments or real uploads. Fictional read-only examples are available in the sample workspace.
+Apply additive migrations `202612030001_refunds_reconciliation.sql` and `202612030002_refund_receipt_identity.sql`. Repeated requests for the same booking/receipt reuse their reference; distinct bookings sharing a receipt remain separate. Existing applied migrations and finance amounts remain unchanged. Production verification must not create customer requests, vouchers, payments or real uploads. Fictional read-only examples are available in the sample workspace.
 
 ## Account reconciliation
 

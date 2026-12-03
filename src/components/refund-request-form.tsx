@@ -8,7 +8,8 @@ export function RefundRequestForm() {
     [mode, setMode] = useState("cash");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [code, setCode] = useState("");
+    [code, setCode] = useState(""),
+    [duplicate, setDuplicate] = useState(false);
   const id = useRef(crypto.randomUUID()),
     running = useRef(false);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -32,6 +33,7 @@ export function RefundRequestForm() {
       if (!r.ok)
         throw Error(body.message || "Unable to submit. Please try again.");
       setCode(body.code);
+      setDuplicate(body.duplicate === true);
     } catch (e) {
       setError(
         e instanceof Error
@@ -61,7 +63,18 @@ export function RefundRequestForm() {
       {code ? (
         <section className="panel customer-request-success">
           <CheckCircle2 size={42} />
-          <h2>We received your request.</h2>
+          <h2>
+            {duplicate
+              ? "An earlier request already exists."
+              : "We received your request."}
+          </h2>
+          {duplicate && (
+            <p>
+              We kept the existing request and its reference. Please contact The
+              Gardens if you want to change that request’s details or
+              resolution.
+            </p>
+          )}
           <p>Keep this reference for your follow-up:</p>
           <strong>{code}</strong>
           <p>

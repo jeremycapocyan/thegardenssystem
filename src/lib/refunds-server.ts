@@ -132,6 +132,7 @@ export async function submitRefund(request: Request) {
   if (saved.data.id !== id) await api.storage.from(BUCKET).remove([id]);
   return refundReply({
     code: saved.data.code,
+    duplicate: saved.data.id !== id,
     message:
       "Request received. Keep this reference. An admin will verify your booking and receipt.",
   });
