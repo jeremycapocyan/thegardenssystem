@@ -14,6 +14,7 @@ export interface CashSettings {
   booking: number;
 }
 export interface CashAllocation {
+  refund_payment_id?: string | null;
   staff_cash_id?: string | null;
   onda_key?: string | null;
   posted_on?: string;
@@ -161,4 +162,63 @@ export function validateCashAllocation(data: CashData, a: CashAllocation) {
 }
 export function demoCash(finance: Dataset): CashData {
   return { settings: null, allocations: [], movements: [], finance };
+}
+/** Explains actual funds; every assignment/movement appears in exactly one row. */
+export function accountBridge(data: CashData, asOf: string) {
+  const summary = cashSummary(data, asOf);
+  if (!summary.available || !data.settings) return [];
+  const labels = [
+    "Opening funds",
+    "Assigned income receipts",
+    "Customer refunds / negative income",
+    "Business payments",
+    "Owner payouts",
+    "Partner cash advances received",
+    "Partner advance repayments",
+    "Transfers between accounts",
+    "Gardens-funded partner capital",
+    "Other funding / adjustments",
+  ];
+  const rows = labels.map((label) => ({ label, cash: 0, bank: 0, booking: 0 }));
+  for (const k of Object.keys(ACCOUNTS) as CashAccount[])
+    rows[0][k] = data.settings[k];
+  for (const entry of summary.entries)
+    for (const a of entry.allocations) {
+      const index =
+        entry.kind === "income"
+          ? a.amount_cents < 0
+            ? 2
+            : 1
+          : entry.kind === "expenses"
+            ? 3
+            : 4;
+      rows[index][a.account] +=
+        a.amount_cents * (entry.kind === "income" ? 1 : -1);
+    }
+  const receipts = new Set(
+      data.finance.partner_cash?.advances
+        .filter((a) => !a.voided_at)
+        .map((a) => a.receipt_id),
+    ),
+    repayments = new Set(
+      data.finance.partner_cash?.repayments
+        .filter((p) => !p.voided_at)
+        .map((p) => p.movement_id),
+    );
+  for (const m of data.movements.filter(
+    (m) => m.moved_on >= data.settings!.start_date && m.moved_on <= asOf,
+  )) {
+    const index = receipts.has(m.id)
+      ? 5
+      : repayments.has(m.id)
+        ? 6
+        : m.kind === "transfer"
+          ? 7
+          : m.kind === "partner_capital"
+            ? 8
+            : 9;
+    if (m.to_account) rows[index][m.to_account] += m.amount_cents;
+    if (m.from_account) rows[index][m.from_account] -= m.amount_cents;
+  }
+  return [...rows, { label: "Tracked closing funds", ...summary.balances }];
 }

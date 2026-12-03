@@ -80,6 +80,7 @@ export function OndaImportDialog({ onClose }: { onClose: () => void }) {
     [choices, setChoices] = useState<Record<string, Choice>>({}),
     [accounts, setAccounts] = useState<Record<string, CashAccount>>({}),
     [replaceAllocations, setReplaceAllocations] = useState(false),
+    [confirmRefunds, setConfirmRefunds] = useState(false),
     [history, setHistory] = useState<History[]>([]),
     [offset, setOffset] = useState(0),
     [hasMore, setHasMore] = useState(false);
@@ -193,6 +194,7 @@ export function OndaImportDialog({ onClose }: { onClose: () => void }) {
     setChoices({});
     setAccounts({});
     setReplaceAllocations(false);
+    setConfirmRefunds(false);
   }
   async function upload(event: React.FormEvent) {
     event.preventDefault();
@@ -468,6 +470,7 @@ export function OndaImportDialog({ onClose }: { onClose: () => void }) {
           resolutions,
           accounts,
           replace_allocations: replaceAllocations,
+          confirm_refund_matches: confirmRefunds,
         }),
       });
       setPreview({ ...preview, state: "confirmed", result });
@@ -724,6 +727,30 @@ export function OndaImportDialog({ onClose }: { onClose: () => void }) {
                         </tbody>
                       </table>
                     </div>
+                    {!!preview.preview.refund_matches?.length && (
+                      <div className="setup-note">
+                        <strong>
+                          Existing refunds found · no additional deduction
+                        </strong>
+                        <p>
+                          {preview.preview.refund_matches.length} return(s)
+                          match actual payments already recorded in Refunds.
+                          Their existing income IDs and Cash/Bank assignments
+                          will be retained.
+                        </p>
+                        <label className="partner-check">
+                          <input
+                            type="checkbox"
+                            checked={confirmRefunds}
+                            onChange={(e) =>
+                              setConfirmRefunds(e.target.checked)
+                            }
+                          />
+                          I reviewed these matches and confirm they are the same
+                          refunds.
+                        </label>
+                      </div>
+                    )}
                     {(preview.preview.replaced_allocations || 0) > 0 && (
                       <label className="partner-check">
                         <input

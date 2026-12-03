@@ -49,6 +49,67 @@ test("CEO brief keeps payout costs, raw operating result and partner debt distin
   );
   assert.match(executiveReportFileName(r), /CEO-Finance.*SAMPLE\.pdf$/);
 });
+test("customer refunds remain one income deduction while unpaid refunds and vouchers remain separate obligations", () => {
+  const s = {
+    ...source(),
+    finance: structuredClone(EMPTY_DATA),
+    roi: { capital: [], exclusions: [] },
+    refund_finance: {
+      payments: [
+        {
+          id: "p",
+          request_id: "request",
+          paid_on: "2026-11-05",
+          amount_cents: 100000,
+          account: "bank",
+          reference: "BANK-RETURN",
+          voided_at: null,
+        },
+      ],
+      credits: [
+        {
+          id: "v",
+          amount_cents: 50000,
+          issued_at: "2026-11-05T00:00:00Z",
+          voided_at: null,
+        },
+      ],
+      redemptions: [],
+      obligations: [
+        {
+          id: "request",
+          amount_cents: 100000,
+          approved_at: "2026-11-04T00:00:00Z",
+          state: "completed",
+        },
+      ],
+    },
+  };
+  s.finance.income = [
+    {
+      id: "sale",
+      business_date: "2026-11-01",
+      category_id: "income",
+      amount_cents: 1000000,
+      notes: "",
+    },
+    {
+      id: "return",
+      business_date: "2026-11-05",
+      category_id: "income",
+      amount_cents: -100000,
+      notes: "Customer refund",
+      refund_payment_id: "p",
+    },
+  ];
+  const r = buildFinanceReport(s, options);
+  assert.equal(r.cash.income, 900000);
+  assert.equal(r.distribution.payout_basis_cents, 900000);
+  assert.equal(r.cash.expense, 0);
+  assert.equal(r.refunds.paid_cents, 100000);
+  assert.equal(r.refunds.outstanding_refunds_cents, 0);
+  assert.equal(r.refunds.voucher_credit_cents, 50000);
+});
 test("CEO analysis handles no records, negative receipts and partial periods without invented growth", () => {
   const s = {
     ...source(),

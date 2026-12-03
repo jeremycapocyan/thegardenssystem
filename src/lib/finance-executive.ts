@@ -75,6 +75,19 @@ export function executiveAnalysis(r: FinanceReport) {
       detail:
         "Recorded activity differs from a confirmed monthly settlement. Keep the frozen allocation until an authorized review and reconfirmation.",
     });
+  const reconciliationIssues = r.reconciliationChecks.filter(
+    (c) => c.stale || c.observed_cents !== c.ledger_cents,
+  );
+  if (reconciliationIssues.length)
+    priorities.push({
+      title: "Resolve closing balance exceptions",
+      detail: `${reconciliationIssues.length} saved closing check(s) have a variance or changed source records. Reconcile the statements before relying on available funds.`,
+    });
+  if (r.refunds.overdue_count)
+    priorities.push({
+      title: "Review overdue customer refunds",
+      detail: `${r.refunds.overdue_count} approved refund(s) remain unpaid beyond three calendar days. Approved unpaid refunds total ${money(r.refunds.outstanding_refunds_cents)}.`,
+    });
   if (!balances)
     priorities.push({
       title: "Establish the cash position",

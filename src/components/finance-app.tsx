@@ -8,6 +8,7 @@ import {
 import { PayoutExpenseSummary } from "./payout-expense-summary";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownLeft,
@@ -75,6 +76,12 @@ import {
   PartnerCashSummary,
 } from "./partner-cash-advances";
 import { emptyPartnerCash, partnerCashCsvRows } from "@/lib/partner-cash";
+const RefundsPanel = dynamic(() =>
+  import("./refunds-panel").then((m) => m.RefundsPanel),
+);
+const RefundActionSummary = dynamic(() =>
+  import("./refund-action-summary").then((m) => m.RefundActionSummary),
+);
 
 const navigation = [
   { view: "dashboard", href: "/", label: "Overview", icon: BarChart3 },
@@ -111,8 +118,19 @@ const navigation = [
     icon: Wallet,
   },
   { view: "settings", href: "/settings/", label: "Settings", icon: Settings2 },
+  {
+    view: "refunds",
+    href: "/refunds/",
+    label: "Refunds & requests",
+    icon: RefreshCw,
+  },
 ] as const;
 const headings: Record<View, { title: string; subtitle: string }> = {
+  refunds: {
+    title: "Refunds & booking requests",
+    subtitle:
+      "Review customer requests, actual refunds and voucher credit in one place.",
+  },
   balances: {
     title: "Cash & account balances",
     subtitle:
@@ -952,6 +970,22 @@ export function FinanceApp({ view }: { view: View }) {
           ws.asOf,
         ),
       );
+    rows.push(
+      [],
+      [
+        "Tracked customer refund payments included in period income (PHP)",
+        -ws.data.income
+          .filter(
+            (i) =>
+              (i.refund_payment_id || i.onda_key?.startsWith("refund:")) &&
+              inRange(i.business_date, range.start, range.end),
+          )
+          .reduce((n, i) => n + i.amount_cents, 0) / 100,
+      ],
+      [
+        "Refund deductions are already included in income. Do not enter them again as expenses.",
+      ],
+    );
     const blob = new Blob([csv(rows)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -983,6 +1017,7 @@ export function FinanceApp({ view }: { view: View }) {
         <div className="nav-label">YOUR WORKSPACE</div>
         <nav aria-label="Main navigation">
           {navigation.map((item) => {
+            if (item.view === "refunds" && !admin) return null;
             const Icon = item.icon;
             return (
               <Link
@@ -1135,16 +1170,20 @@ export function FinanceApp({ view }: { view: View }) {
                   <span>Generate PDF report</span>
                 </button>
               )}
-              {view !== "settings" && view !== "roi" && view !== "balances" && (
-                <button className="button secondary" onClick={download}>
-                  <Download size={16} />
-                  <span>Export CSV</span>
-                </button>
-              )}
+              {view !== "settings" &&
+                view !== "roi" &&
+                view !== "balances" &&
+                view !== "refunds" && (
+                  <button className="button secondary" onClick={download}>
+                    <Download size={16} />
+                    <span>Export CSV</span>
+                  </button>
+                )}
               {admin &&
                 view !== "settings" &&
                 view !== "roi" &&
-                view !== "balances" && (
+                view !== "balances" &&
+                view !== "refunds" && (
                   <button
                     className="button primary"
                     onClick={() =>
@@ -1178,7 +1217,7 @@ export function FinanceApp({ view }: { view: View }) {
               {ws.error || pageError}
             </div>
           )}
-          {view !== "settings" && view !== "roi" && (
+          {view !== "settings" && view !== "roi" && view !== "refunds" && (
             <section className="period-bar" aria-label="Report date controls">
               <div className="period-controls">
                 <div className="segmented" aria-label="Reporting period">
@@ -1539,7 +1578,9 @@ export function FinanceApp({ view }: { view: View }) {
                         >
                           {money(r.amount_cents)}
                         </strong>,
-                        r.onda_key ? (
+                        r.refund_payment_id ? (
+                          <Link href="/refunds/">Manage in Refunds</Link>
+                        ) : r.onda_key ? (
                           <small>Managed by Onda PDF</small>
                         ) : (
                           actions("income", r, "income entry")
@@ -1958,6 +1999,7 @@ export function FinanceApp({ view }: { view: View }) {
             <>
               <PartnerCashSummary />
               <PartnerAdvanceSummary />
+              <RefundActionSummary />
             </>
           )}
           {view === "roi" && (
@@ -1967,6 +2009,7 @@ export function FinanceApp({ view }: { view: View }) {
             </>
           )}
           {view === "balances" && <CashBalances />}
+          {view === "refunds" && <RefundsPanel />}
           {view === "settings" && (
             <>
               <AccountSettings />

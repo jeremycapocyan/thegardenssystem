@@ -19,6 +19,7 @@ import {
 } from "@/lib/finance";
 import {
   ACCOUNTS,
+  accountBridge,
   allocationKind,
   allocationRecord,
   cashEntries,
@@ -31,6 +32,7 @@ import {
   type CashAllocation,
   type CashMovement,
 } from "@/lib/balances";
+import { CashReconciliation } from "./cash-reconciliation";
 const STORE = "gardens.balances.sample.v1";
 const accountOptions = Object.entries(ACCOUNTS).map(([id, label]) => (
   <option key={id} value={id}>
@@ -325,6 +327,21 @@ export function CashBalances() {
           m.reason,
         ]),
     ];
+    rows.push(
+      [],
+      [
+        "Account movement reconciliation",
+        "Cash PHP",
+        "Bank PHP",
+        "Booking PHP",
+      ],
+      ...accountBridge(data, asOf).map((r) => [
+        r.label,
+        r.cash / 100,
+        r.bank / 100,
+        r.booking / 100,
+      ]),
+    );
     const url = URL.createObjectURL(
       new Blob(["\uFEFF" + csv(rows)], { type: "text/csv;charset=utf-8" }),
     );
@@ -390,6 +407,7 @@ export function CashBalances() {
           </button>
         )}
       </div>
+      {!loading && data?.settings && <CashReconciliation data={data} />}
       {loading ? (
         <p role="status">Loading account balances…</p>
       ) : data && !data.settings ? (
@@ -466,6 +484,41 @@ export function CashBalances() {
                 <small>Cash + bank + withdrawable booking funds</small>
               </section>
             </div>
+            {report.available && (
+              <section className="panel cash-help">
+                <h2>From opening funds to the closing balance</h2>
+                <p>
+                  Actual assigned money movements through {displayDate(asOf)}.
+                  Borrowed funds are included once; outstanding debt is shown
+                  separately below.
+                </p>
+                <div className="table-scroll">
+                  <table>
+                    <caption className="sr-only">
+                      Account movement reconciliation
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th>Money movement</th>
+                        {Object.values(ACCOUNTS).map((label) => (
+                          <th key={label}>{label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accountBridge(data, asOf).map((r) => (
+                        <tr key={r.label}>
+                          <td>{r.label}</td>
+                          {(["cash", "bank", "booking"] as const).map((k) => (
+                            <td key={k}>{money(r[k])}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
             {report.available && borrowing && (
               <section
                 className="panel cash-help cash-borrowing"
@@ -601,11 +654,15 @@ export function CashBalances() {
                             ? e.allocations.map((a) => (
                                 <div key={a.id}>
                                   {ACCOUNTS[a.account]}: {money(a.amount_cents)}{" "}
-                                  {a.onda_key || a.staff_cash_id ? (
+                                  {a.refund_payment_id ||
+                                  a.onda_key ||
+                                  a.staff_cash_id ? (
                                     <small>
-                                      {a.onda_key
-                                        ? "Managed by Onda"
-                                        : "Managed by Payroll"}
+                                      {a.refund_payment_id
+                                        ? "Managed in Refunds"
+                                        : a.onda_key
+                                          ? "Managed by Onda"
+                                          : "Managed by Payroll"}
                                     </small>
                                   ) : (
                                     admin && (

@@ -312,8 +312,16 @@ export async function createExecutiveFinancePdf(
   });
 
   heading("Management assessment", 455);
-  const used = paragraph(a.assessment, m, 480, cw, 9, 4);
+  const used = paragraph(a.assessment, m, 480, cw, 9, 3);
   paragraph(a.adjustment, m, 484 + used, cw, 8.5, 4, false, muted);
+  text(
+    `Customer refunds paid: ${money(r.refunds.paid_cents)} · already deducted from income`,
+    m,
+    582,
+    7.5,
+    false,
+    muted,
+  );
 
   heading(
     "Where recorded payments went",
@@ -401,13 +409,11 @@ export async function createExecutiveFinancePdf(
     ["Partners owe Gardens · capital recovery outstanding", a.capitalRecovery],
     ["Overdue fixed bills · months included in this report", a.overdueBills],
     ["Overdue installments · all registered agreements", a.overdueInstallments],
-    [
-      "Overdue partner repayments · included in advance debt above",
-      a.overduePartners,
-    ],
+    ["Approved customer refunds · unpaid", r.refunds.outstanding_refunds_cents],
+    ["Customer vouchers · unused credit", r.refunds.voucher_credit_cents],
   ].forEach(([label, value], i) => {
-    text(String(label), m, 286 + i * 18, 8);
-    right(money(Number(value)), w - m, 286 + i * 18, 8.5, true);
+    text(String(label), m, 286 + i * 16, 8);
+    right(money(Number(value)), w - m, 286 + i * 16, 8.5, true);
   });
   line(382);
   heading("Owner allocations · 40% / 40% / 20%", 394);

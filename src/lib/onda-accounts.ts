@@ -33,6 +33,12 @@ export interface OndaAccountEntry {
   before_opening: boolean;
 }
 export interface OndaAccountPreview extends OndaPreview {
+  refund_matches?: {
+    identity: string;
+    payment_id: string;
+    income_id: string;
+    account: "cash" | "bank";
+  }[];
   encoding_version: 2;
   entries: OndaAccountEntry[];
   opening_date: string | null;
@@ -44,7 +50,7 @@ export function buildOndaAccountPreview(
 ): OndaAccountPreview {
   const managed = new Set((ctx.entries || []).map((e) => e.income_id));
   const income = ctx.income
-    .filter((i) => !managed.has(i.id))
+    .filter((i) => !managed.has(i.id) && !i.refund_payment_id)
     .map((i) => {
       const link = ctx.links.find((l) => l.income_id === i.id);
       return link &&
@@ -54,6 +60,67 @@ export function buildOndaAccountPreview(
         : i;
     });
   const base = buildOndaPreview(report, { ...ctx, income, allocations: [] });
+  const refundMatches: NonNullable<OndaAccountPreview["refund_matches"]> = [];
+  for (const item of base.refunds) {
+    const r = item.data;
+    const matches = (ctx.refund_payments || []).filter(
+      (p) =>
+        !p.onda_identity &&
+        p.reference === r.reference &&
+        p.date === r.date &&
+        p.amount === r.amount,
+    );
+    if (matches.length > 1)
+      base.blockers.push(
+        `${r.reference}: several existing refund payments match. Reconcile them in Refunds before importing.`,
+      );
+    else if (matches.length === 1) {
+      const p = matches[0];
+      refundMatches.push({
+        identity: r.identity,
+        payment_id: p.id,
+        income_id: p.income_id,
+        account: p.account,
+      });
+    } else if (
+      (ctx.refund_payments || []).some(
+        (p) => !p.onda_identity && p.reference === r.reference,
+      )
+    )
+      base.blockers.push(
+        `${r.reference}: an existing refund has a different amount or date. Reconcile it in Refunds before importing.`,
+      );
+  }
+  if (
+    new Set(refundMatches.map((m) => m.payment_id)).size !==
+    refundMatches.length
+  )
+    base.blockers.push(
+      "More than one Onda return matches the same refund payment. Resolve the ambiguity first.",
+    );
+  for (const t of base.transactions) {
+    if (
+      (ctx.voucher_bookings || []).includes(t.data.reference) &&
+      t.data.status === "Paid" &&
+      t.data.net > 0
+    )
+      base.blockers.push(
+        `${t.data.reference}: this booking used voucher credit. Verify and separate actual additional cash before importing it as income.`,
+      );
+    if (
+      t.data.status !== "Paid" &&
+      (ctx.refund_payments || []).some(
+        (p) => p.reference === t.data.reference,
+      ) &&
+      ctx.transactions.some(
+        (old) =>
+          old.data.reference === t.data.reference && old.data.status === "Paid",
+      )
+    )
+      base.blockers.push(
+        `${t.data.reference}: Onda now reverses the original receipt as well as a recorded refund. Reconcile the source to avoid deducting it twice.`,
+      );
+  }
   const transactions = new Map(
     ctx.transactions.map((t) => [t.data.reference, t.data]),
   );
@@ -95,7 +162,8 @@ export function buildOndaAccountPreview(
       notes,
       category_id: proposal.category_id,
       account:
-        amount_cents === 0 && old
+        refundMatches.find((m) => key === `refund:${m.identity}`)?.account ??
+        (amount_cents === 0 && old
           ? old.account
           : old?.method === method
             ? old.account
@@ -103,8 +171,11 @@ export function buildOndaAccountPreview(
               ? "cash"
               : method === "QRPH"
                 ? "booking"
-                : null,
-      income_id: old?.income_id || null,
+                : null),
+      income_id:
+        refundMatches.find((m) => key === `refund:${m.identity}`)?.income_id ||
+        old?.income_id ||
+        null,
       before_opening: !!ctx.settings && date < ctx.settings.start_date,
     });
   };
@@ -141,6 +212,16 @@ export function buildOndaAccountPreview(
   );
   return {
     ...base,
+    change:
+      base.change +
+      refundMatches.reduce(
+        (n, m) =>
+          n +
+          (ctx.refund_payments?.find((p) => p.id === m.payment_id)?.amount ||
+            0),
+        0,
+      ),
+    refund_matches: refundMatches,
     encoding_version: 2,
     entries: entries.sort(
       (a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key),

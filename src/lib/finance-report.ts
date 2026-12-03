@@ -7,7 +7,7 @@ import {
   partnerDebtBalances,
   activeOwnerSettlement,
 } from "./partners";
-import { cashSummary, type CashData } from "./balances";
+import { cashSummary, accountBridge, type CashData } from "./balances";
 import { roiSummary } from "./roi";
 import {
   addDays,
@@ -23,6 +23,11 @@ import {
   totals,
 } from "./finance";
 import { capitalPositions } from "./capital-equality";
+import {
+  refundFinanceSummary,
+  type RefundFinance,
+  type ReconciliationEvidence,
+} from "./refunds";
 
 export interface FinanceReportOptions {
   start: string;
@@ -31,6 +36,8 @@ export interface FinanceReportOptions {
   period: Period | "custom";
 }
 export interface FinanceReportSource {
+  refund_finance?: RefundFinance;
+  reconciliation_checks?: ReconciliationEvidence[];
   balances?: Omit<CashData, "finance">;
   finance: Dataset;
   roi: RoiData;
@@ -282,6 +289,16 @@ export function buildFinanceReport(
     (s) => s.month >= monthStart(start) && s.month <= monthStart(end),
   );
   return structuredClone({
+    accountBridge: source.balances
+      ? accountBridge({ ...source.balances, finance: data }, asOf)
+      : [],
+    refunds: refundFinanceSummary(source.refund_finance, start, end, asOf),
+    refundPayments: (source.refund_finance?.payments || []).filter(
+      (p) => !p.voided_at && p.paid_on >= start && p.paid_on <= end,
+    ),
+    reconciliationChecks: (source.reconciliation_checks || []).filter(
+      (c) => c.as_of <= asOf,
+    ),
     partnerCash: data.partner_cash || emptyPartnerCash(),
     partnerCashAdvances: (data.partner_cash?.advances || [])
       .filter((a) => a.received_on <= asOf)

@@ -128,7 +128,25 @@ Authenticated APIs are under `/api/team/payroll-reports/` (generate/list), `/{id
 
 `npx tsx scripts/sample-payroll-report.ts` writes a fictional example under the parent workspace's `output/pdf/` and a local layout stress test under `tmp/pdfs/`. Neither contacts Supabase or Gmail.
 
-## Finance PDF reports
+## Customer refunds, reschedules and vouchers
+
+Share `/refund-request/` for the public customer form. No login is needed. Requests open exactly 48 hours before the original session starts, in Asia/Manila, with no deadline afterward. Court requests include Court 1/2/3 and session start/end; Open Play includes its session times. Collect contact details, Rain/Emergency reason, full payment amount, resolution, and one receipt screenshot up to 3 MB (JPG/PNG/WebP). Bank refund details are conditional. Approved refunds have a 2–3 calendar-day processing window after approval. The form does not promise approval, initiate a transfer, or send email.
+
+Only active Finance admins use **Refunds & requests** to review private receipts/contact/bank details, approve/reject, confirm manual Onda rescheduling, record/link actual refunds, or manage vouchers. Viewer/employee/HR-only/account-only roles cannot use these APIs or private storage. Bank numbers are masked until revealed. Public uploads are decoded with Sharp, checked for size/pixel limits, stripped of metadata, stored privately, and protected by shared IP/email limits and idempotent submission keys. Private downloads verify file hashes. No new secrets are required; pseudonymous limiter keys use an HMAC with the existing server credential.
+
+Approval reserves the verified full customer payment including Onda fees for one outcome. Refund payments create a protected negative-income record and a Cash/Bank assignment once; no extra expense is created. Actual payment dates can be earlier than submission for historical linking. Partial payments are capped at the verified amount. Local corrections require reasons; imported returns retain source amounts/dates. Later Onda uploads explicitly match existing paid refunds, reuse their income IDs/accounts and require admin acknowledgement. Ambiguous return changes, original-receipt reversals and voucher bookings presented as new paid cash are blocked for reconciliation. Receipt fees remain counted once; Gardens bears fees when returning the full gross customer payment.
+
+Vouchers have unique codes and no expiry. Issuance/redemption changes credit only; it creates no new income, expense or account movement. Record extra money actually collected separately. Booking-value claims cover original bookings, replacement bookings and voucher redemptions, preventing the same value from being reused. Unused voucher voids and redemption corrections retain history. Customer references and bank details never enter general finance snapshots or PDFs; financial aggregates, actual refund references and unused credit do.
+
+Apply additive migration `202612030001_refunds_reconciliation.sql`. Existing applied migrations and finance amounts remain unchanged. Production verification must not create customer requests, vouchers, payments or real uploads. Fictional read-only examples are available in the sample workspace.
+
+## Account reconciliation
+
+**Cash & balances** explains opening funds through assigned income, refund corrections, business payments, owner payouts, partner borrowing/repayments, transfers and other movements. Each movement contributes once to the closing balance. Outstanding partner debt and voucher credit remain separate obligations; they are not subtracted from held funds again.
+
+Finance admins can compare a counted Cash / closing Bank / withdrawable Booking balance with the tracker for a chosen end-of-day Manila date, then save a variance with a statement/reference note. This never changes opening balances or posts a balancing expense. Backdated changes mark a saved comparison stale. The screen shows latest recorded activity, latest confirmed Onda report coverage and missing payment references; retain real references or explain unavailable references in existing notes rather than inventing historical evidence. Export check history or the opening-to-closing bridge to CSV; detailed PDFs include supporting checks while the CEO brief prioritizes material exceptions.
+
+## Finance PDF formats
 
 Finance admins and viewers can choose **Generate PDF report** on the finance screens. Select a day, Monday–Sunday week, calendar month, or custom range up to 366 days, plus an as-of date for obligations and settlement payments. **CEO Brief** is the default: two A4 portrait pages with key results, the partner-funded payout-cost reconciliation, recorded-payment category chart, cash/accounts, obligations, owner allocations and three management priorities. Analysis is deterministic and based on recorded data, with no inferred growth comparison. Missing balances show as unavailable; in-progress periods are labeled. Only a complete calendar-month selection shows monthly settlement balances, including frozen confirmed allocations and review flags. Other ranges show indicative gross shares before capital recovery.
 

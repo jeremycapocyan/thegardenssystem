@@ -1,0 +1,506 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { buildOndaAccountPreview } from "./onda-accounts";
+import { report, refund, tx } from "../../scripts/onda-fixtures";
+test("refund requests, credits and closing checks preserve one financial posting", async (t) => {
+  const db = await PGlite.create({ extensions: { btree_gist } });
+  const [admin, viewer, employee, hr] = Array.from({ length: 4 }, () =>
+    randomUUID(),
+  );
+  await db.exec(
+    "create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated,service_role;grant execute on function auth.uid() to anon,authenticated,service_role;",
+  );
+  for (const id of [admin, viewer, employee, hr])
+    await db.query("insert into auth.users values($1)", [id]);
+  for (const f of (await fs.readdir("supabase/migrations"))
+    .filter((f) => f.endsWith(".sql"))
+    .sort())
+    await db.exec(await fs.readFile("supabase/migrations/" + f, "utf8"));
+  await db.query(
+    "insert into garden_profiles(id,display_name,role,finance_access,team_access,active) values($1,'Finance','admin',true,false,true),($2,'Viewer','viewer',true,false,true),($3,'Employee','employee',false,false,true),($4,'HR','admin',false,true,true)",
+    [admin, viewer, employee, hr],
+  );
+  const one = async (sql: string, args: unknown[] = []) =>
+    (await db.query<any>(sql, args)).rows[0];
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+    admin,
+  ]);
+  await db.query("select garden_cash_setup('2020-01-01',1000000,1000000,0)");
+  const category = (
+    await one("select id from garden_categories where name='Court rental'")
+  ).id;
+  const now = new Date(),
+    day = now.toISOString().slice(0, 10),
+    start = new Date(now.valueOf() - 3600000).toISOString(),
+    end = now.toISOString();
+  const submit = async (resolution = "refund") => {
+    const id = randomUUID(),
+      data = {
+        email: id + "@example.test",
+        name: "Fictional customer",
+        phone: "09123456789",
+        service: "court",
+        court: "1",
+        starts_at: start,
+        ends_at: end,
+        reason: "Rain",
+        resolution,
+        amount_cents: 100000,
+        mode: "bank",
+        bank_name: "Example Bank",
+        account_name: "Sample",
+        account_number: "12345678",
+      };
+    await db.query("select garden_refund_reserve($1,$2,$3,$4)", [
+      id,
+      id.replaceAll("-", "").repeat(2),
+      id.replaceAll("-", "").repeat(2),
+      "c".repeat(64),
+    ]);
+    const r = (
+      await one("select garden_refund_submit($1,$2,$3,$4,$5) v", [
+        id,
+        JSON.stringify(data),
+        id,
+        id.replaceAll("-", "").repeat(2),
+        "c".repeat(64),
+      ])
+    ).v;
+    assert(r.code.startsWith("GR-"));
+    return id;
+  };
+  const cmd = async (
+    id: string,
+    action: string,
+    data: Record<string, unknown> = {},
+    key = randomUUID(),
+    actor = admin,
+  ) => {
+    const r = await one(
+      "select version from garden_refund_requests where id=$1",
+      [id],
+    );
+    return (
+      await one("select garden_refund_command($1,$2,$3,$4) v", [
+        actor,
+        key,
+        action,
+        JSON.stringify({ request_id: id, version: r.version, ...data }),
+      ])
+    ).v;
+  };
+  const approve = (id: string, key = "BK-" + id) =>
+    cmd(id, "approve", {
+      booking_key: key,
+      gross_cents: 100000,
+      category_id: category,
+      verified: true,
+      reason: "Receipt and times verified",
+    });
+  await t.test(
+    "public roles cannot inspect customers, receipt metadata or invoke management functions",
+    async () => {
+      for (const role of ["anon", "authenticated"]) {
+        await db.exec("set role " + role);
+        await assert.rejects(
+          db.query("select * from garden_refund_requests"),
+          /permission denied/,
+        );
+        await assert.rejects(
+          db.query("select garden_refund_workspace($1)", [admin]),
+          /permission denied/,
+        );
+        await db.exec("reset role");
+      }
+      for (const actor of [viewer, employee, hr])
+        await assert.rejects(
+          db.query("select garden_refund_workspace($1)", [actor]),
+          /Finance/,
+        );
+    },
+  );
+  await t.test(
+    "approval has no expense or income; partial payments deduct Bank exactly once with idempotent retry",
+    async () => {
+      const id = await submit();
+      await approve(id);
+      assert.equal(
+        (await one("select count(*)::int n from garden_income")).n,
+        0,
+      );
+      const key = randomUUID(),
+        payload = {
+          request_id: id,
+          version: 2,
+          amount_cents: 60000,
+          paid_on: day,
+          account: "bank",
+          reference: "BANK-TEST",
+        };
+      for (let i = 0; i < 2; i++)
+        await db.query("select garden_refund_command($1,$2,$3,$4)", [
+          admin,
+          key,
+          "pay",
+          JSON.stringify(payload),
+        ]);
+      assert.equal(
+        (await one("select count(*)::int n from garden_refund_payments")).n,
+        1,
+      );
+      assert.equal(
+        (await one("select sum(amount_cents)::int n from garden_income")).n,
+        -60000,
+      );
+      assert.equal(
+        (
+          await one(
+            "select (garden_account_position('bank',$1)->>'ledger_cents')::int n",
+            [day],
+          )
+        ).n,
+        940000,
+      );
+      await cmd(id, "pay", {
+        amount_cents: 40000,
+        paid_on: day,
+        account: "cash",
+        reference: "CASH-TEST",
+      });
+      assert.equal(
+        (
+          await one("select state from garden_refund_requests where id=$1", [
+            id,
+          ])
+        ).state,
+        "completed",
+      );
+      await assert.rejects(
+        cmd(id, "pay", {
+          amount_cents: 1,
+          paid_on: day,
+          account: "cash",
+          reference: "TOO-MUCH",
+        }),
+        /exceed/,
+      );
+      assert.equal(
+        (await one("select count(*)::int n from garden_expenses")).n,
+        0,
+      );
+    },
+  );
+  await t.test(
+    "protected refund entries cannot be changed independently; corrections restore balances and retain history",
+    async () => {
+      const row = await one("select * from garden_refund_payments limit 1");
+      await db.exec("set role authenticated");
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+        admin,
+      ]);
+      await assert.rejects(
+        db.query("update garden_income set amount_cents=-1 where id=$1", [
+          row.income_id,
+        ]),
+        /Refunds/,
+      );
+      await db.exec("reset role");
+      await cmd(row.request_id, "edit_payment", {
+        payment_id: row.id,
+        amount_cents: 60000,
+        paid_on: day,
+        account: "cash",
+        reference: "CORRECTION",
+        reason: "Correct account",
+      });
+      assert.equal(
+        (
+          await one(
+            "select (garden_account_position('bank',$1)->>'ledger_cents')::int n",
+            [day],
+          )
+        ).n,
+        1000000,
+      );
+      await cmd(row.request_id, "void_payment", {
+        payment_id: row.id,
+        reason: "Fictional entry corrected",
+      });
+      assert.equal(
+        (
+          await one(
+            "select amount_cents::int n from garden_income where id=$1",
+            [row.income_id],
+          )
+        ).n,
+        0,
+      );
+    },
+  );
+  await t.test(
+    "voucher credit is not money and cannot be redeemed twice or beyond its balance",
+    async () => {
+      const id = await submit("voucher");
+      await approve(id);
+      const count = (await one("select count(*)::int n from garden_income")).n;
+      await cmd(id, "redeem", {
+        amount_cents: 30000,
+        used_on: day,
+        reference: "FUTURE-BOOKING-1",
+      });
+      await assert.rejects(
+        cmd(id, "redeem", {
+          amount_cents: 30000,
+          used_on: day,
+          reference: "FUTURE-BOOKING-1",
+        }),
+        /duplicate key/,
+      );
+      await assert.rejects(
+        cmd(id, "redeem", {
+          amount_cents: 80000,
+          used_on: day,
+          reference: "FUTURE-BOOKING-2",
+        }),
+        /voucher balance/,
+      );
+      await assert.rejects(
+        cmd(id, "void_voucher", { reason: "Cannot remove used credit" }),
+        /unused/,
+      );
+      assert.equal(
+        (await one("select count(*)::int n from garden_income")).n,
+        count,
+      );
+    },
+  );
+  await t.test(
+    "closing checks retain an honest variance and become stale after money changes",
+    async () => {
+      const pos = (
+        await one("select garden_account_position('bank',$1) v", [day])
+      ).v;
+      const r = (
+        await one(
+          "select garden_reconciliation_save($1,$2,'bank',$3,990000,'Fictional closing statement',$4) v",
+          [admin, randomUUID(), day, pos.fingerprint],
+        )
+      ).v;
+      assert.equal(r.ledger_cents, 1000000);
+      assert.equal(r.observed_cents, 990000);
+      const id = await submit();
+      await approve(id);
+      await cmd(id, "pay", {
+        amount_cents: 100000,
+        paid_on: day,
+        account: "bank",
+        reference: "NEW-BANK-PAYMENT",
+      });
+      const current = (
+        await one("select garden_account_position('bank',$1) v", [day])
+      ).v;
+      assert.notEqual(current.fingerprint, pos.fingerprint);
+      await assert.rejects(
+        db.query(
+          "select garden_reconciliation_save($1,$2,'bank',$3,990000,'Old preview',$4)",
+          [admin, randomUUID(), day, pos.fingerprint],
+        ),
+        /changed/,
+      );
+    },
+  );
+  await t.test(
+    "a full gross refund including fees is matched by a later Onda PDF without a second bank deduction",
+    async () => {
+      const id = await submit();
+      const ref = "BK-REFUND-FEES";
+      await approve(id, ref);
+      await cmd(id, "pay", {
+        amount_cents: 100000,
+        paid_on: day,
+        account: "bank",
+        reference: "ACTUAL-BANK-RETURN",
+      });
+      const payment = await one(
+        "select * from garden_refund_payments where request_id=$1",
+        [id],
+      );
+      const paid = tx(ref, day, 98000, { gross: 100000, fee: 2000 }),
+        returned = refund(ref, day, 100000);
+      const exported = report([paid], [returned], {
+        start: day,
+        end: day,
+        generatedAt: new Date(now.valueOf() + 60000).toISOString(),
+      });
+      async function stage() {
+        const context = (await one("select garden_onda_context($1) v", [admin]))
+          .v;
+        const plan = buildOndaAccountPreview(exported, context);
+        assert.deepEqual(plan.blockers, []);
+        const upload = randomUUID();
+        await db.query(
+          "select garden_onda_prepare($1,$2,$3,$4,1000,$5,$6,$7)",
+          [
+            admin,
+            upload,
+            upload.replaceAll("-", "").repeat(2),
+            "Fictional.pdf",
+            JSON.stringify(exported),
+            JSON.stringify(plan),
+            context.fingerprint,
+          ],
+        );
+        return { upload, plan };
+      }
+      let staged = await stage();
+      assert.equal(staged.plan.refund_matches?.[0].payment_id, payment.id);
+      const bankBefore = (
+        await one("select garden_account_position('bank',$1) v", [day])
+      ).v.ledger_cents;
+      await db.query(
+        "select garden_onda_confirm_transactions($1,$2,$3,$4,false)",
+        [admin, staged.upload, "{}", "{}"],
+      );
+      const source = await one(
+        "select id,refund_payment_id,payment_account,amount_cents::int amount from garden_income where onda_key=$1",
+        ["refund:" + returned.identity],
+      );
+      assert.equal(source.id, payment.income_id);
+      assert.equal(source.refund_payment_id, payment.id);
+      assert.equal(source.payment_account, "bank");
+      assert.equal(source.amount, -100000);
+      assert.equal(
+        (
+          await one(
+            "select refund_payment_id from garden_cash_allocations where income_id=$1",
+            [payment.income_id],
+          )
+        ).refund_payment_id,
+        payment.id,
+      );
+      assert.equal(
+        (await one("select garden_account_position('bank',$1) v", [day])).v
+          .ledger_cents,
+        bankBefore,
+      );
+      staged = await stage();
+      assert.equal(staged.plan.refund_matches?.length, 0);
+      await db.query(
+        "select garden_onda_confirm_transactions($1,$2,$3,$4,false)",
+        [admin, staged.upload, "{}", "{}"],
+      );
+      assert.equal(
+        (
+          await one(
+            "select count(*)::int n from garden_income where onda_key=$1",
+            ["refund:" + returned.identity],
+          )
+        ).n,
+        1,
+      );
+      assert.equal(
+        (await one("select garden_account_position('bank',$1) v", [day])).v
+          .ledger_cents,
+        bankBefore,
+      );
+      await assert.rejects(
+        cmd(id, "void_payment", {
+          payment_id: payment.id,
+          reason: "Cannot remove source return",
+        }),
+        /recorded by Onda/,
+      );
+      await assert.rejects(
+        cmd(id, "edit_payment", {
+          payment_id: payment.id,
+          amount_cents: 99000,
+          paid_on: day,
+          account: "bank",
+          reference: "CHANGED",
+          reason: "Invalid source correction",
+        }),
+        /source amount and date/,
+      );
+      const context = (await one("select garden_onda_context($1) v", [admin]))
+        .v;
+      const changed = buildOndaAccountPreview(
+        {
+          ...exported,
+          generatedAt: new Date(now.valueOf() + 120000).toISOString(),
+          transactions: [{ ...paid, status: "Refunded" }],
+        },
+        context,
+      );
+      assert(
+        changed.blockers.some((s) =>
+          s.includes("reverses the original receipt"),
+        ),
+      );
+    },
+  );
+  await t.test(
+    "replacement bookings and voucher uses cannot be claimed for another resolution",
+    async () => {
+      const id = await submit("reschedule");
+      await approve(id, "BK-ORIGINAL-RESCHEDULE");
+      await cmd(id, "reschedule", {
+        starts_at: new Date(Date.now() + 86400000).toISOString(),
+        ends_at: new Date(Date.now() + 90000000).toISOString(),
+        reference: "BK-REPLACEMENT",
+        reason: "Availability checked and Onda updated",
+      });
+      const other = await submit();
+      await assert.rejects(
+        approve(other, "BK-REPLACEMENT"),
+        /already reserved/,
+      );
+      await assert.rejects(
+        approve(other, "FUTURE-BOOKING-1"),
+        /already reserved/,
+      );
+    },
+  );
+  await t.test(
+    "receipt submission keys, shared throttles and duplicate requests are enforced by the database",
+    async () => {
+      const ip = "a".repeat(64);
+      for (let i = 0; i < 5; i++)
+        await db.query("select garden_refund_reserve($1,$2,$3,$4)", [
+          randomUUID(),
+          ip,
+          randomUUID().replaceAll("-", "").repeat(2),
+          "c".repeat(64),
+        ]);
+      await assert.rejects(
+        db.query("select garden_refund_reserve($1,$2,$3,$4)", [
+          randomUUID(),
+          ip,
+          "b".repeat(64),
+          "c".repeat(64),
+        ]),
+        /Too many/,
+      );
+    },
+  );
+  await t.test(
+    "finance viewer reports contain financial totals without customer contact or bank details",
+    async () => {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+        viewer,
+      ]);
+      const report = (await one("select garden_finance_report_snapshot() v")).v;
+      assert(report.refund_finance.payments.length > 0);
+      assert(!JSON.stringify(report).includes("sample@example.test"));
+      assert(!JSON.stringify(report).includes("12345678"));
+      assert(!JSON.stringify(report).includes("Example Bank"));
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+        admin,
+      ]);
+    },
+  );
+  await db.close();
+});

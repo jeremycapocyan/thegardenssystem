@@ -5,6 +5,7 @@ import { demoRoi } from "./roi";
 import { buildFinanceReport } from "./finance-report";
 import {
   cashSummary,
+  accountBridge,
   cashEntries,
   demoCash,
   validateCashAllocation,
@@ -64,6 +65,14 @@ test("account balances reconcile opening funds, split receipts, fees, payouts, t
   assert.equal(next.total, s.total);
   assert.equal(next.balances.bank, 250000);
   assert.equal(next.balances.booking, s.balances.booking - 50000);
+  const bridge = accountBridge(data, "2026-11-02");
+  for (const k of ["cash", "bank", "booking"] as const) {
+    assert.equal(
+      bridge.slice(0, -1).reduce((n, r) => n + r[k], 0),
+      next.balances[k],
+    );
+    assert.equal(bridge.at(-1)![k], next.balances[k]);
+  }
   assert.equal(cashSummary(data, "2026-10-31").available, false);
   assert.equal(JSON.stringify(data.finance), before);
   assert.equal(

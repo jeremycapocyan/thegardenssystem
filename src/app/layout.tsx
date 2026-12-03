@@ -3,6 +3,7 @@ import { WorkspaceProvider } from "@/components/workspace-provider";
 import "./globals.css";
 import "./team.css";
 import "./brand.css";
+import "./refunds.css";
 
 export const metadata: Metadata = {
   title: {

@@ -12,6 +12,7 @@ export type View =
   | "payouts"
   | "roi"
   | "balances"
+  | "refunds"
   | "settings";
 export type PaymentKind = "operating" | "fixed" | "installment";
 
@@ -32,6 +33,7 @@ export interface Category {
   active: boolean;
 }
 export interface Income {
+  refund_payment_id?: string | null;
   onda_key?: string | null;
   onda_reference?: string | null;
   payment_method?: string | null;

@@ -1,0 +1,238 @@
+.customer-request {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 48px 24px;
+  color: var(--navy);
+}
+.customer-request-brand {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  margin-bottom: 28px;
+}
+.customer-request h1 {
+  font-size: clamp(28px, 4vw, 40px);
+  margin: 5px 0 10px;
+}
+.customer-request-brand p {
+  color: var(--muted);
+}
+.customer-request-policy {
+  padding: 22px 26px;
+  border-left: 4px solid var(--burgundy);
+  background: var(--cream);
+  border-radius: 8px;
+  margin-bottom: 26px;
+}
+.customer-request-policy p {
+  font-size: 14px;
+  line-height: 1.7;
+  margin-top: 8px;
+}
+.customer-request-form {
+  padding: 30px;
+}
+.customer-request-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 30px;
+  min-width: 0;
+}
+.customer-request-form legend {
+  font-size: 19px;
+  font-weight: bold;
+  margin-bottom: 22px;
+}
+.refund-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.customer-request-form .field {
+  margin-bottom: 16px;
+}
+.customer-request .muted {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+  margin: 12px 0 18px;
+}
+.refund-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.7;
+  font-size: 13px;
+  margin: 18px 0;
+}
+.refund-check input {
+  margin-top: 5px;
+}
+.refund-honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.customer-request-footer {
+  margin: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.customer-request-success {
+  padding: 40px;
+  line-height: 1.9;
+}
+.customer-request-success strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--burgundy);
+  margin: 12px 0;
+}
+.customer-request-success h2 {
+  margin-top: 16px;
+}
+.refund-module {
+  display: grid;
+  gap: 22px;
+}
+.refund-module .panel {
+  padding: 24px;
+}
+.refund-module .section-heading {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: start;
+}
+.refund-module h2 {
+  margin-bottom: 10px;
+}
+.refund-module p {
+  line-height: 1.7;
+}
+.refund-module .refund-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.refund-module .refund-toolbar .field {
+  min-width: 160px;
+  flex: 1;
+}
+.refund-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.refund-metrics .panel {
+  padding: 20px;
+}
+.refund-metrics strong {
+  display: block;
+  font-size: 22px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.refund-metrics span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.refund-detail {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--cream);
+}
+.refund-detail dl {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 12px;
+  margin: 20px 0;
+}
+.refund-detail dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.refund-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.refund-detail .refund-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.refund-detail form {
+  margin-top: 24px;
+}
+.refund-detail form .field {
+  margin-bottom: 14px;
+}
+.refund-inline-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 12px 0;
+}
+.refund-receipt {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.refund-module .table-scroll {
+  margin-top: 18px;
+}
+.refund-module td {
+  vertical-align: top;
+}
+.refund-module td small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.refund-module .error-box {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .customer-request {
+    padding: 24px 14px;
+  }
+  .customer-request-brand {
+    gap: 14px;
+  }
+  .customer-request-brand img {
+    width: 52px;
+    height: 52px;
+  }
+  .customer-request-form {
+    padding: 22px 18px;
+  }
+  .refund-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .refund-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .refund-module .panel,
+  .refund-detail {
+    padding: 18px;
+  }
+  .refund-detail dl {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .refund-detail dd {
+    margin-bottom: 12px;
+  }
+  .refund-metrics strong {
+    font-size: 19px;
+  }
+}

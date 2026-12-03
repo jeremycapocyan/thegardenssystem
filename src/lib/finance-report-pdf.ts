@@ -1284,6 +1284,69 @@ export async function createFinanceReportPdf(
         ],
       );
   }
+  table(
+    "Customer refunds and vouchers",
+    [col("Measure", 65), col("PHP", 35, true)],
+    [
+      row(
+        "Actual refunds paid in the selected period (already deducted from income)",
+        money(r.refunds.paid_cents),
+      ),
+      row(
+        "Approved refunds still unpaid as of balance date",
+        money(r.refunds.outstanding_refunds_cents),
+      ),
+      row(
+        "Unused voucher credit as of balance date (not cash)",
+        money(r.refunds.voucher_credit_cents),
+      ),
+    ],
+    "Requests and voucher issuance do not move cash. Refund payments reduce income and the actual paying account once. Customer contacts, account numbers and receipt images are excluded.",
+  );
+  table(
+    "Refund payment supporting records",
+    [
+      col("Date", 20),
+      col("Source account", 20),
+      col("Reference", 40),
+      col("PHP", 20, true),
+    ],
+    r.refundPayments.map((p) =>
+      row(p.paid_on, p.account, p.reference, money(p.amount_cents)),
+    ),
+  );
+  table(
+    "Saved account reconciliation checks",
+    [
+      col("Date / account", 30),
+      col("Ledger / actual PHP", 35),
+      col("Review", 35),
+    ],
+    r.reconciliationChecks.map((c) =>
+      row(
+        `${c.as_of} / ${c.account}`,
+        `${money(c.ledger_cents)} / ${money(c.observed_cents)}`,
+        c.stale
+          ? "Source records changed"
+          : c.observed_cents === c.ledger_cents
+            ? "Matched"
+            : "Variance requires investigation",
+      ),
+    ),
+  );
+  table(
+    "Opening-to-closing account movements",
+    [
+      col("Movement", 40),
+      col("Cash PHP", 20, true),
+      col("Bank PHP", 20, true),
+      col("Booking PHP", 20, true),
+    ],
+    r.accountBridge.map((b) =>
+      row(b.label, money(b.cash), money(b.bank), money(b.booking)),
+    ),
+    "Every assigned money movement is included once. Debt and unused customer credit are obligations, not additional deductions from these funds.",
+  );
   const pages = doc.getPages();
   pages.forEach((p, i) => {
     page = p;

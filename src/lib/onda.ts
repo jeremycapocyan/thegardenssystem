@@ -51,6 +51,16 @@ export interface OndaLink {
   generated_notes: string;
 }
 export interface OndaContext {
+  refund_payments?: {
+    id: string;
+    reference: string;
+    date: string;
+    amount: number;
+    account: "cash" | "bank";
+    income_id: string;
+    onda_identity: string | null;
+  }[];
+  voucher_bookings?: string[];
   entries?: import("./onda-accounts").OndaEntryLink[];
   settings?: import("./balances").CashSettings | null;
   fingerprint: string;
@@ -80,6 +90,12 @@ export interface OndaProposal {
   allocated: number;
 }
 export interface OndaPreview {
+  refund_matches?: {
+    identity: string;
+    payment_id: string;
+    income_id: string;
+    account: "cash" | "bank";
+  }[];
   encoding_version?: 2;
   entries?: import("./onda-accounts").OndaAccountEntry[];
   opening_date?: string | null;
@@ -248,7 +264,7 @@ export function buildOndaPreview(
       const total = [...refunds.values()]
         .filter((x) => x.data.reference === r.data.reference)
         .reduce((n, x) => n + x.data.amount, 0);
-      if (total > original.data.net)
+      if (total > original.data.gross)
         blockers.push(
           `Cash returns exceed the recorded payment for ${r.data.reference}.`,
         );

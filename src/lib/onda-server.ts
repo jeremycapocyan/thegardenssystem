@@ -225,6 +225,14 @@ export async function confirmOnda(actor: string, id: string, body: unknown) {
       throw Error("Invalid reconciliation choices.");
   }
   if (r.state !== "confirmed") {
+    if (
+      (r.plan as import("./onda-accounts").OndaAccountPreview).refund_matches
+        ?.length &&
+      (body as Record<string, unknown>).confirm_refund_matches !== true
+    )
+      throw Error(
+        "Review and confirm the existing refund matches. They will be linked without another deduction.",
+      );
     if (r.plan.blockers.length)
       throw Error("Resolve the blocking report warnings first.");
     for (const p of r.plan.proposals) resolvedOndaAmount(p, resolutions[p.key]);
