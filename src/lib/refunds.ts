@@ -14,7 +14,7 @@ export interface RefundForm {
   explanation: string;
   resolution: Resolution;
   amount_cents: number;
-  mode: "cash" | "bank" | "";
+  mode: "gcash" | "bank" | "cash" | ""; // cash is retained only for historical requests
   bank_name: string;
   account_name: string;
   account_number: string;
@@ -237,14 +237,33 @@ export function validateRefundForm(
   const amount_cents = parseMoney(str("amount", 30, true));
   if (!amount_cents) throw Error("Enter the amount paid.");
   const mode = resolution === "refund" ? str("mode", 10) : "";
-  if (resolution === "refund" && !["cash", "bank"].includes(mode))
-    throw Error("Choose Cash or Bank for the refund.");
-  const bank = mode === "bank";
-  const bank_name = bank ? str("bank_name", 100, true) : "",
-    account_name = bank ? str("account_name", 120, true) : "",
-    account_number = bank ? str("account_number", 50, true) : "";
-  if (bank && !/^[\d -]{4,50}$/.test(account_number))
+  if (resolution === "refund" && !["gcash", "bank"].includes(mode))
+    throw Error("Choose GCash or Bank for the refund.");
+  const bank = mode === "bank",
+    receiving = resolution === "refund";
+  const bank_name = bank
+      ? str("bank_name", 100, true)
+      : mode === "gcash"
+        ? "GCash"
+        : "",
+    account_name = receiving ? str("account_name", 120, true) : "";
+  let account_number = receiving ? str("account_number", 50, true) : "";
+  if (
+    bank &&
+    (!/^[\d -]{4,50}$/.test(account_number) ||
+      account_number.replace(/\D/g, "").length < 4)
+  )
     throw Error("Enter a valid bank account number.");
+  if (mode === "gcash") {
+    const mobile = account_number.replace(/[\s()-]/g, "");
+    if (!/^(?:09\d{9}|\+?639\d{9})$/.test(mobile))
+      throw Error(
+        "Enter a valid GCash mobile number, such as 09171234567 or +639171234567.",
+      );
+    account_number = mobile.startsWith("09")
+      ? mobile
+      : "0" + mobile.replace(/^\+/, "").slice(2);
+  }
   const preferred_start =
     resolution === "reschedule"
       ? manilaInstant(str("preferred_start", 25, true))

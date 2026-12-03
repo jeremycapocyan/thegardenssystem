@@ -83,6 +83,50 @@ test("only receipt image signatures within the upload limit are accepted", () =>
   );
   assert.throws(() => receiptType(new Uint8Array(3000001)), /3 MB/);
 });
+test("refunds require GCash or Bank receiving details and normalize Philippine GCash numbers", () => {
+  const now = new Date("2026-12-04T00:00:00Z");
+  assert.throws(
+    () => validateRefundForm({ ...input(), mode: "cash" }, now),
+    /GCash or Bank/,
+  );
+  assert.throws(
+    () =>
+      validateRefundForm({ ...input(), mode: "gcash", account_name: "" }, now),
+    /account name/,
+  );
+  assert.throws(
+    () =>
+      validateRefundForm(
+        { ...input(), mode: "gcash", account_number: "" },
+        now,
+      ),
+    /account number/,
+  );
+  assert.throws(
+    () =>
+      validateRefundForm(
+        { ...input(), mode: "gcash", account_number: "12345678" },
+        now,
+      ),
+    /valid GCash/,
+  );
+  const r = validateRefundForm(
+    {
+      ...input(),
+      mode: "gcash",
+      bank_name: "",
+      account_number: "+63 917 123 4567",
+    },
+    now,
+  );
+  assert.equal(r.account_number, "09171234567");
+  assert.equal(r.bank_name, "GCash");
+  assert.equal(r.account_name, "Sample Customer");
+  assert.throws(
+    () => validateRefundForm({ ...input(), bank_name: "" }, now),
+    /bank name/,
+  );
+});
 test("period refund totals and as-of customer liabilities use separate dates without subtracting refunds twice", () => {
   const s = {
     payments: [

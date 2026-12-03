@@ -198,7 +198,9 @@ test("public forms and private refund APIs keep identity, totals and receipt acc
             reason: "Rain",
             resolution: "refund",
             amount: "1,000.00",
-            mode: "cash",
+            mode: "gcash",
+            account_name: "Sample GCash Account",
+            account_number: "09171234567",
           };
           for (const [k, v] of Object.entries(values)) f.set(k, v);
           f.set(

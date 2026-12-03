@@ -541,5 +541,45 @@ test("refund requests, credits and closing checks preserve one financial posting
       ]);
     },
   );
+  await t.test(
+    "future GCash submissions require the receiving name and a valid mobile number",
+    async () => {
+      const original = await one(
+        "select * from garden_refund_requests limit 1",
+      );
+      for (const [mode, accountName, number, valid] of [
+        ["gcash", "", "09171234567", false],
+        ["gcash", "Sample", "12345", false],
+        ["cash", "Sample", "09171234567", false],
+        ["gcash", "Sample", "09171234567", true],
+      ] as const) {
+        const id = randomUUID(),
+          data = {
+            ...original.data,
+            email: id + "@example.test",
+            mode,
+            account_name: accountName,
+            account_number: number,
+            bank_name: mode === "gcash" ? "GCash" : "",
+          };
+        await db.query("select garden_refund_reserve($1,$2,$3,$4)", [
+          id,
+          id.replaceAll("-", "").repeat(2),
+          id.replaceAll("-", "").repeat(2),
+          "c".repeat(64),
+        ]);
+        const call = () =>
+          db.query("select garden_refund_submit($1,$2,$3,$4,$5)", [
+            id,
+            JSON.stringify(data),
+            id,
+            original.receipt_sha,
+            "c".repeat(64),
+          ]);
+        if (valid) await call();
+        else await assert.rejects(call(), /GCash|receiving/);
+      }
+    },
+  );
   await db.close();
 });

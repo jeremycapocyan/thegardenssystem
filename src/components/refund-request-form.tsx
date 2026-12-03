@@ -5,7 +5,7 @@ import { LoaderCircle, CheckCircle2 } from "lucide-react";
 export function RefundRequestForm() {
   const [resolution, setResolution] = useState("refund"),
     [service, setService] = useState("court"),
-    [mode, setMode] = useState("cash");
+    [mode, setMode] = useState("gcash");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [code, setCode] = useState(""),
@@ -228,26 +228,39 @@ export function RefundRequestForm() {
                       value={mode}
                       onChange={(e) => setMode(e.target.value)}
                     >
-                      <option value="cash">Cash</option>
+                      <option value="gcash">GCash</option>
                       <option value="bank">Bank</option>
                     </select>
                   </label>
                 )}
-                {resolution === "refund" && mode === "bank" && (
+                {resolution === "refund" && (
                   <>
-                    <label className="field">
-                      <span>Bank name</span>
-                      <input name="bank_name" required maxLength={100} />
-                    </label>
-                    <label className="field">
-                      <span>Account name</span>
+                    {mode === "bank" && (
+                      <label className="field">
+                        <span>Bank name</span>
+                        <input name="bank_name" required maxLength={100} />
+                      </label>
+                    )}
+                    <label className="field" key={`${mode}-account-name`}>
+                      <span>
+                        {mode === "gcash"
+                          ? "GCash account name"
+                          : "Bank account name"}
+                      </span>
                       <input name="account_name" required maxLength={120} />
                     </label>
-                    <label className="field">
-                      <span>Account number</span>
+                    <label className="field" key={`${mode}-account-number`}>
+                      <span>
+                        {mode === "gcash"
+                          ? "GCash mobile number"
+                          : "Bank account number"}
+                      </span>
                       <input
                         name="account_number"
-                        inputMode="numeric"
+                        inputMode={mode === "gcash" ? "tel" : "numeric"}
+                        placeholder={
+                          mode === "gcash" ? "09171234567" : undefined
+                        }
                         required
                         maxLength={50}
                       />

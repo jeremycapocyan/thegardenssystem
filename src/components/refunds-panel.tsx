@@ -625,8 +625,12 @@ export function RefundsPanel() {
               <>
                 <dt>Requested refund mode</dt>
                 <dd>
-                  {r.data.mode}
-                  {r.data.mode === "bank" && (
+                  {r.data.mode === "gcash"
+                    ? "GCash"
+                    : r.data.mode === "bank"
+                      ? "Bank"
+                      : "Cash · earlier request"}
+                  {["bank", "gcash"].includes(r.data.mode) && (
                     <div>
                       {r.data.bank_name} · {r.data.account_name}
                       <br />
@@ -990,10 +994,17 @@ export function RefundsPanel() {
                           name="account"
                           defaultValue={
                             editing?.account ||
-                            selectedIncome?.payment_account ||
-                            r.data.mode
+                            (["cash", "bank"].includes(
+                              selectedIncome?.payment_account || "",
+                            )
+                              ? selectedIncome?.payment_account || ""
+                              : "")
                           }
+                          required
                         >
+                          <option value="">
+                            Choose the actual paying account
+                          </option>
                           <option value="cash">Cash on hand</option>
                           <option value="bank">Bank</option>
                         </select>
