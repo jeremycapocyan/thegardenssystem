@@ -80,6 +80,9 @@
   border-top: 1px solid var(--line);
   padding: 16px 24px;
 }
+.team-dialog .form-grid > .wide {
+  grid-column: 1 / -1;
+}
 .staff-list > div:not(.empty) {
   display: flex;
   justify-content: space-between;

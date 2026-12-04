@@ -25,6 +25,8 @@ export interface ScheduleOverride {
   employee_id: string;
   work_date: string;
   working: boolean;
+  start_time?: string | null;
+  end_time?: string | null;
   reason: string;
 }
 export interface Attendance {
@@ -186,6 +188,19 @@ export function scheduleOn(data: TeamData, employeeId: string, date: string) {
     .filter((s) => s.employee_id === employeeId && s.effective_from <= date)
     .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0];
 }
+export function shiftOn(data: TeamData, employeeId: string, date: string) {
+  const schedule = scheduleOn(data, employeeId, date);
+  const override = data.overrides.find(
+    (o) => o.employee_id === employeeId && o.work_date === date && o.working,
+  );
+  return {
+    start_time: (override?.start_time || schedule?.start_time || "15:30").slice(
+      0,
+      5,
+    ),
+    end_time: (override?.end_time || schedule?.end_time || "23:30").slice(0, 5),
+  };
+}
 export function shiftHours(start = "15:30", end = "23:30") {
   const minutes = (time: string) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(time))
@@ -257,9 +272,11 @@ export function previewPayroll(
         r.start_date! <= date &&
         r.end_date! >= date,
     );
-    const schedule = scheduleOn(data, eid, date);
-    const scheduled_start = schedule?.start_time?.slice(0, 5) || "15:30";
-    const scheduled_end = schedule?.end_time?.slice(0, 5) || "23:30";
+    const { start_time: scheduled_start, end_time: scheduled_end } = shiftOn(
+      data,
+      eid,
+      date,
+    );
     const shift = shiftHours(scheduled_start, scheduled_end);
     const shiftStart = new Date(
         `${date}T${scheduled_start}:00+08:00`,

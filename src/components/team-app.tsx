@@ -462,7 +462,11 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
         </section>
       </main>
     );
-  const editorBase = { employee };
+  const editorBase = {
+    employee,
+    schedules: data.schedules.filter((s) => s.employee_id === employee?.id),
+    overrides: data.overrides.filter((o) => o.employee_id === employee?.id),
+  };
   return (
     <div className="app-shell team-app">
       {menu && (
@@ -1293,7 +1297,7 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                   })
                                 }
                               >
-                                Workday override
+                                Change shift / rest day
                               </button>
                             </div>
                           )}
@@ -1347,9 +1351,9 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                   <td>
                                     {duration(
                                       d.status === "Absent"
-                                        ? 28800
+                                        ? (d.scheduled_seconds ?? 28800)
                                         : Math.min(
-                                            28800,
+                                            d.scheduled_seconds ?? 28800,
                                             d.late_seconds +
                                               d.undertime_seconds,
                                           ),
@@ -1396,7 +1400,7 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                               })
                                             }
                                           >
-                                            Schedule
+                                            Change shift
                                           </button>
                                           {d.overtime_seconds > 0 && (
                                             <button

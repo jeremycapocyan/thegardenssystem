@@ -5,6 +5,7 @@ import { parseMoney, todayInManila, money } from "@/lib/finance";
 import {
   manilaInput,
   shiftHours,
+  shiftLabel,
   fromManilaInput,
   type Employee,
   type PayrollDay,
@@ -13,6 +14,7 @@ import {
   type RequestKind,
   type PayrollPreview,
   type Schedule,
+  type ScheduleOverride,
 } from "@/lib/team";
 export interface TeamEditor {
   action:
@@ -30,6 +32,8 @@ export interface TeamEditor {
     | "qr";
   employee?: Employee;
   schedule?: Schedule;
+  schedules?: Schedule[];
+  overrides?: ScheduleOverride[];
   day?: PayrollDay;
   request?: StaffRequest;
   payroll?: Payroll;
@@ -73,11 +77,38 @@ export function TeamDialog({
   const day = editor.day;
   const a = editor.action;
   const [kind, setKind] = useState(editor.requestKind || "leave");
+  const [workDate, setWorkDate] = useState(day?.date || todayInManila());
+  function dateShift(date: string) {
+    const usual =
+      editor.schedules
+        ?.filter((s) => s.effective_from <= date)
+        .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ||
+      editor.schedule;
+    const override = editor.overrides?.find((o) => o.work_date === date);
+    return {
+      usualStart: usual?.start_time?.slice(0, 5) || "15:30",
+      usualEnd: usual?.end_time?.slice(0, 5) || "23:30",
+      start:
+        override?.start_time?.slice(0, 5) ||
+        usual?.start_time?.slice(0, 5) ||
+        "15:30",
+      end:
+        override?.end_time?.slice(0, 5) ||
+        usual?.end_time?.slice(0, 5) ||
+        "23:30",
+      mode: override?.working === false ? "rest" : "custom",
+    };
+  }
+  const [shiftMode, setShiftMode] = useState(dateShift(workDate).mode);
   const [shiftStart, setShiftStart] = useState(
-    editor.schedule?.start_time?.slice(0, 5) || "15:30",
+    a === "override"
+      ? dateShift(workDate).start
+      : editor.schedule?.start_time?.slice(0, 5) || "15:30",
   );
   const [shiftEnd, setShiftEnd] = useState(
-    editor.schedule?.end_time?.slice(0, 5) || "23:30",
+    a === "override"
+      ? dateShift(workDate).end
+      : editor.schedule?.end_time?.slice(0, 5) || "23:30",
   );
   let shiftPay: number | null = null;
   try {
@@ -93,7 +124,7 @@ export function TeamDialog({
     decide: "Review request",
     cancel_leave: "Cancel approved leave",
     correct: "Correct attendance",
-    override: "Change a workday",
+    override: "Change shift for this date",
     overtime: "Review overtime",
     void: "Void incorrect attendance",
     finalize: "Finalize this payroll?",
@@ -114,7 +145,7 @@ export function TeamDialog({
       const get = (name: string) => String(f.get(name) || "").trim();
       let p: Record<string, unknown> = { id, employee_id: e?.id };
       if (a === "employee") {
-        shiftHours(shiftStart, shiftEnd);
+        shiftHours(get("start_time"), get("end_time"));
         const start = get("started_on");
         if (get("ended_on") && get("ended_on") < start)
           throw Error("End date must be on or after the start date.");
@@ -127,8 +158,8 @@ export function TeamDialog({
           active: f.has("active"),
           effective_from: get("effective_from"),
           weekdays: f.getAll("weekday").map(Number),
-          start_time: shiftStart,
-          end_time: shiftEnd,
+          start_time: get("start_time"),
+          end_time: get("end_time"),
         };
       }
       if (a === "request") {
@@ -161,13 +192,18 @@ export function TeamDialog({
             : null,
           reason: get("reason"),
         };
-      if (a === "override")
+      if (a === "override") {
+        if (shiftMode === "custom")
+          shiftHours(get("start_time"), get("end_time"));
         p = {
           ...p,
           date: get("date"),
-          working: get("working") === "true",
+          working: shiftMode !== "rest",
+          start_time: shiftMode === "custom" ? get("start_time") : null,
+          end_time: shiftMode === "custom" ? get("end_time") : null,
           reason: get("reason"),
         };
+      }
       if (a === "overtime")
         p = {
           ...p,
@@ -281,6 +317,7 @@ export function TeamDialog({
                   required
                   step="60"
                   value={shiftStart}
+                  onInput={(event) => setShiftStart(event.currentTarget.value)}
                   onChange={(event) => setShiftStart(event.target.value)}
                 />
               </Field>
@@ -294,6 +331,7 @@ export function TeamDialog({
                   required
                   step="60"
                   value={shiftEnd}
+                  onInput={(event) => setShiftEnd(event.currentTarget.value)}
                   onChange={(event) => setShiftEnd(event.target.value)}
                 />
               </Field>
@@ -432,7 +470,17 @@ export function TeamDialog({
                 name="date"
                 type="date"
                 required
-                defaultValue={day?.date || todayInManila()}
+                value={workDate}
+                onChange={(event) => {
+                  const date = event.target.value;
+                  setWorkDate(date);
+                  if (a === "override") {
+                    const shift = dateShift(date);
+                    setShiftMode(shift.mode);
+                    setShiftStart(shift.start);
+                    setShiftEnd(shift.end);
+                  }
+                }}
               />
             </Field>
           )}
@@ -462,17 +510,81 @@ export function TeamDialog({
             </>
           )}
           {a === "override" && (
-            <Field label="Schedule for this date">
-              <select
-                name="working"
-                defaultValue={day?.scheduled ? "false" : "true"}
-              >
-                <option value="true">
-                  Working · employee’s assigned shift
-                </option>
-                <option value="false">Rest day</option>
-              </select>
-            </Field>
+            <>
+              <Field label="Schedule for this date">
+                <select
+                  value={shiftMode}
+                  onChange={(event) => setShiftMode(event.target.value)}
+                >
+                  <option value="custom">Change shift for this date</option>
+                  <option value="usual">Working · use usual shift</option>
+                  <option value="rest">Rest day</option>
+                </select>
+              </Field>
+              <p className="staff-info wide">
+                Usual shift:{" "}
+                {shiftLabel(
+                  dateShift(workDate).usualStart,
+                  dateShift(workDate).usualEnd,
+                )}
+                . This change replaces the shift for this date only. Other dates
+                keep their usual schedule.
+              </p>
+              {shiftMode === "custom" && (
+                <>
+                  <Field label="Scheduled start · Manila time">
+                    <input
+                      name="start_time"
+                      type="time"
+                      required
+                      step="60"
+                      value={shiftStart}
+                      onInput={(event) =>
+                        setShiftStart(event.currentTarget.value)
+                      }
+                      onChange={(event) => setShiftStart(event.target.value)}
+                    />
+                  </Field>
+                  <Field
+                    label="Scheduled finish · Manila time"
+                    hint="Finish must be later than start on the same day."
+                  >
+                    <input
+                      name="end_time"
+                      type="time"
+                      required
+                      step="60"
+                      value={shiftEnd}
+                      onInput={(event) =>
+                        setShiftEnd(event.currentTarget.value)
+                      }
+                      onChange={(event) => setShiftEnd(event.target.value)}
+                    />
+                  </Field>
+                  <button
+                    type="button"
+                    className="button secondary compact"
+                    onClick={() => {
+                      setShiftStart("15:30");
+                      setShiftEnd("23:30");
+                    }}
+                  >
+                    Use normal shift · 3:30–11:30 PM
+                  </button>
+                  <p className="staff-info wide">
+                    {shiftPay === null
+                      ? "Choose a valid shift."
+                      : `Complete shift: ${money(shiftPay)} at ₱81.25/hour.`}{" "}
+                    Missed time reduces pay. Overtime after this finish needs
+                    approval.
+                  </p>
+                </>
+              )}
+              <p className="staff-info wide">
+                Saving resets overtime reviews for this date. Finalized payroll
+                stays locked.
+              </p>
+            </>
           )}
           {a === "overtime" && (
             <>

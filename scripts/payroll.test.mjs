@@ -643,6 +643,161 @@ test("Employee payroll database and permissions", async (t) => {
     },
   );
   await t.test(
+    "date-specific shifts replace recurring hours, reset overtime and preserve finalized reports",
+    async () => {
+      const eid = randomUUID();
+      await command(admin, "employee", {
+        ...employee(eid, "ShiftSample"),
+        start_time: "05:30",
+        end_time: "11:30",
+      });
+      const change = (date, extra = {}) =>
+        command(admin, "override", {
+          employee_id: eid,
+          date,
+          working: true,
+          start_time: "15:30",
+          end_time: "23:30",
+          reason: "Cover evening",
+          ...extra,
+        });
+      const get = () =>
+        as(
+          admin,
+          async () =>
+            (
+              await db.query(
+                "select garden_payroll_preview($1,'2020-01-01') v",
+                [eid],
+              )
+            ).rows[0].v,
+        );
+      for (const [start, end] of [
+        ["23:30", "15:30"],
+        ["05:30", "05:30"],
+        ["05:30:01", "11:30"],
+        ["05:30", null],
+        ["25:30", "23:30"],
+      ])
+        await assert.rejects(
+          change("2020-01-01", { start_time: start, end_time: end }),
+          /valid start|later than start/,
+        );
+      await assert.rejects(change("2020-01-01", { reason: " " }), /reason/);
+      await assert.rejects(
+        command(viewer, "override", {
+          employee_id: eid,
+          date: "2020-01-01",
+          working: false,
+          reason: "Forbidden",
+        }),
+        (e) => e.code === "42501",
+      );
+      await assert.rejects(
+        command(u1, "override", {
+          employee_id: eid,
+          date: "2020-01-01",
+          working: false,
+          reason: "Forbidden",
+        }),
+        (e) => e.code === "42501",
+      );
+      await change("2020-01-01");
+      await change("2020-01-01");
+      assert.equal(
+        (
+          await db.query(
+            "select count(*)::int n from garden_schedule_overrides where employee_id=$1",
+            [eid],
+          )
+        ).rows[0].n,
+        1,
+      );
+      await command(admin, "correct", {
+        employee_id: eid,
+        date: "2020-01-01",
+        clock_in: "2020-01-01T15:30:00+08:00",
+        clock_out: "2020-01-02T00:30:00+08:00",
+        reason: "Test overnight",
+      });
+      let p = await get();
+      assert.equal(p.days[0].regular_cents, 65000);
+      assert.equal(p.days[0].deduction_cents, 0);
+      assert.equal(p.days[0].overtime_seconds, 3600);
+      assert.equal(p.days[1].scheduled_cents, 48750);
+      await command(admin, "overtime", {
+        employee_id: eid,
+        attendance_id: p.days[0].attendance_id,
+        seconds: 3600,
+      });
+      assert.equal((await get()).days[0].ot_cents, 8125);
+      await change("2020-01-01", { end_time: "23:00" });
+      p = await get();
+      assert.equal(p.days[0].ot_cents, 0);
+      assert.equal(p.days[0].ot_reviewed, false);
+      assert.equal(p.days[0].overtime_seconds, 5400);
+      await change("2020-01-01");
+      await command(admin, "overtime", {
+        employee_id: eid,
+        attendance_id: p.days[0].attendance_id,
+        seconds: 3600,
+      });
+      await change("2020-01-02", { working: false });
+      await change("2020-01-03", { start_time: null, end_time: null });
+      p = await get();
+      assert.equal(p.days[1].status, "Rest day");
+      assert.equal(p.days[2].scheduled_cents, 48750);
+      await change("2020-01-04");
+      await db.query(
+        "insert into garden_staff_requests(employee_id,kind,start_date,end_date,reason,status,paid_leave) values($1,'leave','2020-01-04','2020-01-04','Test','approved',true)",
+        [eid],
+      );
+      assert.equal((await get()).days[3].leave_cents, 65000);
+      const finalized = await command(admin, "finalize", {
+        employee_id: eid,
+        period_start: "2020-01-01",
+      });
+      await assert.rejects(change("2020-01-01"), /Finalized payroll/);
+      const report = await as(
+        admin,
+        async () =>
+          (
+            await db.query(
+              "select garden_timesheet_report('2020-01-01','2020-01-15',$1) v",
+              [eid],
+            )
+          ).rows[0].v,
+      );
+      assert.equal(
+        report.employees[0].days[0].scheduled_shift,
+        "15:30 - 23:30",
+      );
+      assert.equal(report.employees[0].days[0].finalized, true);
+      assert.deepEqual(
+        (
+          await db.query("select snapshot from garden_payroll where id=$1", [
+            finalized.id,
+          ])
+        ).rows[0].snapshot,
+        finalized.snapshot,
+      );
+      // A one-day replacement must not leak into a weekly edit from an older client.
+      await change("2020-01-20");
+      await command(admin, "employee", {
+        ...employee(eid, "ShiftSample"),
+        employee_id: eid,
+        effective_from: "2020-01-20",
+      });
+      const weekly = (
+        await db.query(
+          "select start_time::text s,end_time::text e from garden_employee_schedules where employee_id=$1 and effective_from='2020-01-20'",
+          [eid],
+        )
+      ).rows[0];
+      assert.deepEqual(weekly, { s: "05:30:00", e: "11:30:00" });
+    },
+  );
+  await t.test(
     "custom morning shifts use the hourly rate for attendance, leave and overtime",
     async () => {
       const morningId = randomUUID();

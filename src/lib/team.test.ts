@@ -10,6 +10,7 @@ import {
 import {
   demoTeam,
   shiftHours,
+  shiftOn,
   payrollShiftLabel,
   previewPayroll,
   employeePeriod,
@@ -290,6 +291,71 @@ test("demo payroll preserves server salary, overtime, and centavo rules", () => 
   assert.equal(p.days[1].total_cents, 73125);
   assert.equal(p.gross_cents, 134062);
   assert.equal(p.blockers.length, 0);
+});
+
+test("one-day shift replacement changes attendance and pay without changing the usual morning shift", () => {
+  const data = demoTeam(),
+    e = data.employees[0];
+  data.cutoff_rules = [];
+  data.requests = [];
+  data.overrides = [];
+  data.attendance = [];
+  e.started_on = "2020-01-01";
+  data.schedules = [
+    {
+      id: "usual",
+      employee_id: e.id,
+      effective_from: "2020-01-01",
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      start_time: "05:30",
+      end_time: "11:30",
+    },
+  ];
+  data.overrides.push({
+    id: "replacement",
+    employee_id: e.id,
+    work_date: "2020-01-01",
+    working: true,
+    start_time: "15:30",
+    end_time: "23:30",
+    reason: "Cover evening",
+  });
+  data.attendance.push({
+    id: "a",
+    employee_id: e.id,
+    work_date: "2020-01-01",
+    clock_in: "2020-01-01T15:30:00+08:00",
+    clock_out: "2020-01-01T23:30:00+08:00",
+    approved_ot_seconds: null,
+    ot_reviewed: false,
+    correction_reason: "",
+  });
+  const p = previewPayroll(
+    data,
+    e.id,
+    "2020-01-01",
+    new Date("2020-02-01T00:00:00Z"),
+  );
+  assert.equal(p.days[0].regular_cents, 65000);
+  assert.equal(p.days[0].deduction_cents, 0);
+  assert.equal(p.days[0].overtime_seconds, 0);
+  assert.equal(payrollShiftLabel(p.days[0]), "15:30 - 23:30");
+  assert.equal(p.days[1].scheduled_cents, 48750);
+  assert.deepEqual(shiftOn(data, e.id, "2020-01-02"), {
+    start_time: "05:30",
+    end_time: "11:30",
+  });
+  data.overrides[0].start_time = null;
+  data.overrides[0].end_time = null;
+  assert.deepEqual(shiftOn(data, e.id, "2020-01-01"), {
+    start_time: "05:30",
+    end_time: "11:30",
+  });
+  data.overrides[0].working = false;
+  assert.equal(
+    previewPayroll(data, e.id, "2020-01-01").days[0].status,
+    "Unscheduled work",
+  );
 });
 
 test("custom hours pay four-hour shifts, follow effective dates and preserve frozen report labels", () => {

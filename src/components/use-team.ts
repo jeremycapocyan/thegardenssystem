@@ -8,6 +8,7 @@ import {
   previewPayroll,
   shiftHours,
   scheduleOn,
+  shiftOn,
   TEAM_DEMO_STORE,
   type TeamData,
   type PayrollPreview,
@@ -180,8 +181,8 @@ export function useTeam() {
       for (const attendance of next.attendance.filter(
         (a) => a.employee_id === item.id && !a.voided,
       )) {
-        const before = scheduleOn(data, item.id, attendance.work_date);
-        const after = scheduleOn(next, item.id, attendance.work_date);
+        const before = shiftOn(data, item.id, attendance.work_date);
+        const after = shiftOn(next, item.id, attendance.work_date);
         if (
           (before?.start_time || "15:30").slice(0, 5) !==
             (after?.start_time || "15:30").slice(0, 5) ||
@@ -197,6 +198,13 @@ export function useTeam() {
       next.settings = { wages_category_id: String(payload.category_id) };
     else if (action === "override") {
       checkLocked(String(payload.date));
+      if (!String(payload.reason || "").trim())
+        throw Error("Enter a schedule change reason.");
+      if (payload.working && (payload.start_time || payload.end_time))
+        shiftHours(
+          String(payload.start_time || ""),
+          String(payload.end_time || ""),
+        );
       next.overrides = next.overrides
         .filter((o) => !(o.employee_id === eid && o.work_date === payload.date))
         .concat({
@@ -204,8 +212,22 @@ export function useTeam() {
           employee_id: eid,
           work_date: String(payload.date),
           working: payload.working === true,
+          start_time: payload.working
+            ? String(payload.start_time || "") || null
+            : null,
+          end_time: payload.working
+            ? String(payload.end_time || "") || null
+            : null,
           reason: String(payload.reason),
         });
+      for (const attendance of next.attendance)
+        if (
+          attendance.employee_id === eid &&
+          attendance.work_date === payload.date
+        ) {
+          attendance.approved_ot_seconds = null;
+          attendance.ot_reviewed = false;
+        }
     } else if (action === "correct") {
       checkLocked(String(payload.date));
       next.attendance = next.attendance
