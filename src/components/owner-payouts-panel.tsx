@@ -193,8 +193,10 @@ export function OwnerPayoutsPanel({
                   </span>
                 </div>
                 <p className="staff-info">
-                  Includes {money(b.estimated_unpaid)} in unconfirmed estimates,
-                  shown separately from confirmed amounts owed.
+                  Unconfirmed estimates: {money(b.estimated_unpaid)}. Total
+                  unpaid including estimates:{" "}
+                  <strong>{money(b.total_unpaid)}</strong>. Confirmed amounts
+                  above exclude estimates.
                 </p>
                 {b.overpaid > 0 && (
                   <p className="error-box">
@@ -573,6 +575,8 @@ function OwnerPaymentDialog({
             <span>Include months through</span>
             <input
               type="month"
+              min="2000-01"
+              max={todayInManila().slice(0, 7)}
               required
               value={through.slice(0, 7)}
               disabled={!!preview || action === "void"}
