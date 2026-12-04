@@ -269,7 +269,7 @@ export async function createExecutiveFinancePdf(
     m,
     212,
     cardWidth,
-    "Before owner capital recovery",
+    "Before deductions for debts to Gardens",
     true,
   );
   card(
@@ -416,13 +416,13 @@ export async function createExecutiveFinancePdf(
     right(money(Number(value)), w - m, 286 + i * 16, 8.5, true);
   });
   line(382);
-  heading("Owner allocations · 40% / 40% / 20%", 394);
+  heading("Accumulated owner balances · 40% / 40% / 20%", 394);
   const month = a.fullMonth ? r.ownerMonths[0] : null;
   const confirmed = !!month?.confirmed;
   text(
     month
       ? `${confirmed ? "Confirmed monthly settlement" : "Monthly estimate · not confirmed"}${a.settlementReview ? " · REVIEW REQUIRED" : ""}`
-      : "Indicative selected-period shares · calendar-month settlement required",
+      : "Historical unpaid balances included · estimates require confirmation",
     m,
     416,
     7.7,
@@ -431,22 +431,20 @@ export async function createExecutiveFinancePdf(
   );
   const columns = [m, m + 190, m + 293, m + 397, w - m];
   text("Owner", columns[0], 438, 7.5, true);
-  ["Gross share", "Capital retained", "Cash paid", "Balance"].forEach((s, i) =>
-    right(s, columns[i + 1], 438, 7, true),
+  ["Earlier unpaid", "Month unpaid", "Estimates", "Confirmed owed"].forEach(
+    (s, i) => right(s, columns[i + 1], 438, 7, true),
   );
   (["Genesis", "Ken", "Jeremy"] as const).forEach((owner, i) => {
-    const row = month?.owners.find((o) => o.owner === owner),
+    const row = r.cumulativeOwners.find((o) => o.owner === owner),
       top = 458 + i * 19;
     text(owner, m, top, 8.5, true);
-    right(money(row?.entitlement ?? r.shares[owner]), columns[1], top, 8.5);
-    right(row && confirmed ? money(row.withheld) : "—", columns[2], top, 8.5);
-    right(row ? money(row.paid) : "—", columns[3], top, 8.5);
-    right(row ? money(row.balance) : "—", columns[4], top, 8.5);
+    right(money(row?.previous_unpaid || 0), columns[1], top, 8.5);
+    right(money(row?.selected_unpaid || 0), columns[2], top, 8.5);
+    right(money(row?.estimated_unpaid || 0), columns[3], top, 8.5);
+    right(money(row?.confirmed_unpaid || 0), columns[4], top, 8.5);
   });
   paragraph(
-    month
-      ? "Payments are attributed to this calendar month through the as-of date. Negative balances mean overpaid. Unconfirmed capital recovery is not applied."
-      : "Shares are before capital recovery and payments. Daily, weekly and multi-month results do not replace final calendar-month entitlements.",
+    "Through the report end month, with payments through the as-of date. Earlier/month unpaid includes estimates; only confirmed amounts are payable. Oldest unpaid month is settled first.",
     m,
     521,
     cw,
@@ -454,6 +452,13 @@ export async function createExecutiveFinancePdf(
     2,
     false,
     muted,
+  );
+  text(
+    `Capital returned through actual payouts: ${money(r.roi.capitalReturned)} · Still to recover: ${money(r.roi.ownerRemaining)}`,
+    m,
+    550,
+    7.5,
+    true,
   );
 
   heading("Three management priorities", 565);

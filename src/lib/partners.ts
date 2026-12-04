@@ -256,6 +256,21 @@ export function previewPartnerSettlement(
   });
   const active = activeOwnerSettlement(data, month) || null,
     profit_hash = partnerProfitKey(data, month);
+  if (
+    p.settlements.some((s) => !s.reversed_at && s.month > month) &&
+    p.debts.some((d) =>
+      p.fundings.some(
+        (f) =>
+          f.id === d.funding_id &&
+          f.state === "funded" &&
+          f.start_month <= month &&
+          f.funded_on! <= monthEnd(month),
+      ),
+    )
+  )
+    blockers.push(
+      "Reverse later confirmed settlements before confirming this earlier capital-recovery month. Reconfirm affected months in order.",
+    );
   return {
     month,
     net_cents: net,

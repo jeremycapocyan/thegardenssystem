@@ -190,7 +190,7 @@ export function PartnerAdvanceSummary() {
         <span>Partners owe Gardens</span>
         <strong>{money(debts.reduce((n, d) => n + d.remaining, 0))}</strong>
         <Link href="/owner-payouts/#capital-recovery">
-          View capital recovery
+          View repayments to Gardens
         </Link>
       </div>
       <CapitalPositionTable data={data} asOf={ws.asOf} />
@@ -486,12 +486,12 @@ export function PartnerAdvances({
           <h2>
             {section === "purchases"
               ? "Earlier partner-paid purchases"
-              : "Capital recovery"}
+              : "Partners repay Gardens"}
           </h2>
           <p>
             {section === "purchases"
               ? "Manage existing direct-to-supplier reimbursements. New cash received is recorded in Partner Advances."
-              : "Supplier funding reduces account funds. Recovery comes from owner shares and creates no new income."}
+              : "Repay capital Gardens funded for partners through deductions from their shares. These deductions are separate from capital returned to partners through actual payouts."}
           </p>
         </div>
         <div className="heading-actions">

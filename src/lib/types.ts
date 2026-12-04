@@ -87,6 +87,7 @@ export interface Installment {
   notes: string;
 }
 export interface Payout {
+  owner_payment_id?: string | null;
   id: string;
   paid_on: string;
   owner: Owner;
@@ -102,6 +103,7 @@ export interface AuditEvent {
   occurred_at: string;
 }
 export interface Dataset {
+  owner_payments?: import("./owner-payouts").OwnerPayment[];
   partner_cash?: PartnerCashData;
   partners?: PartnerData;
   categories: Category[];

@@ -143,7 +143,7 @@ function RoiChart({ points }: { points: ReturnType<typeof roiTrend> }) {
         </span>
         <span>
           <i style={{ background: "var(--burgundy)" }} />
-          Cash return toward recovery
+          Business operating return
         </span>
       </div>
     </div>
@@ -198,14 +198,21 @@ export function RoiTracker() {
       ["Actual expenses", report.expense / 100],
       ["Cash net income", report.net / 100],
       ["Marked capital purchases added back", report.capitalCosts / 100],
-      ["Cash return toward recovery", report.returned / 100],
+      ["Business operating return (ROI basis)", report.returned / 100],
       ["Business cash ROI (%)", report.percent ?? ""],
-      ["Capital still to recover", report.remaining / 100],
+      ["Capital returned through actual payouts", report.capitalReturned / 100],
+      ["Capital still to recover through payouts", report.ownerRemaining / 100],
+      [
+        "Capital recovered through payouts (%)",
+        report.ownerRecoveryPercent ?? "",
+      ],
       [],
       [
         "Owner",
         "Capital contributed",
         "Actual payouts received",
+        "Capital recovered",
+        "Payouts beyond capital",
         "Capital still to recover",
         "Cash recovered (%)",
       ],
@@ -213,6 +220,8 @@ export function RoiTracker() {
         o.owner,
         o.contribution / 100,
         o.paid / 100,
+        o.recovered / 100,
+        o.surplus / 100,
         o.remaining / 100,
         o.percent ?? "",
       ]),
@@ -322,34 +331,30 @@ export function RoiTracker() {
           note="Actual contributions through the selected date"
         />
         <Metric
-          label="Cash return toward recovery"
-          value={money(report.returned)}
-          note="Recorded operating result plus marked capital purchases"
+          label="Capital returned to partners"
+          value={money(report.capitalReturned)}
+          note="Actual owner payouts, capped separately at each partner’s contributions"
         />
         <Metric
-          label="Business cash ROI"
-          value={percent(report.percent)}
-          note="Cumulative cash return ÷ capital invested"
+          label="Capital recovered through payouts"
+          value={percent(report.ownerRecoveryPercent)}
+          note="Capital returned ÷ recorded contributions"
         />
         <Metric
           label="Capital still to recover"
-          value={report.start ? money(report.remaining) : "—"}
-          note={
-            report.surplus
-              ? `${money(report.surplus)} beyond the recorded capital`
-              : report.returned < 0
-                ? "Losses increase the amount still to recover"
-                : "100% cash ROI means capital-equivalent cash earned"
-          }
+          value={report.start ? money(report.ownerRemaining) : "—"}
+          note={`${money(report.payoutSurplus)} in payouts beyond the recipients’ capital. Unpaid shares do not count as returned money.`}
         />
       </div>
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>Capital recovery over time</h2>
+            <h2>Business operating return over time</h2>
             <p>
-              Latest 12 months · each point includes all earlier records from
-              the first contribution.
+              Business cash ROI: {percent(report.percent)}. Operating result
+              plus marked capital purchases: {money(report.returned)}. This is
+              separate from actual capital returned through owner payouts.
+              Latest 12 months, cumulative since the first contribution.
             </p>
           </div>
         </div>
@@ -383,7 +388,7 @@ export function RoiTracker() {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>Owner cash recovery</h2>
+            <h2>Capital recovered through actual payouts</h2>
             <p>
               Actual payouts received, compared with each owner’s actual
               contributions. Funding is not assumed to follow the 40% / 40% /
@@ -398,6 +403,8 @@ export function RoiTracker() {
                 <th>Owner</th>
                 <th>Capital contributed</th>
                 <th>Actual payouts received</th>
+                <th>Capital recovered</th>
+                <th>Payouts beyond capital</th>
                 <th>Cash recovered</th>
                 <th>Still to recover</th>
               </tr>
@@ -410,6 +417,8 @@ export function RoiTracker() {
                   </td>
                   <td>{money(o.contribution)}</td>
                   <td>{money(o.paid)}</td>
+                  <td>{money(o.recovered)}</td>
+                  <td>{money(o.surplus)}</td>
                   <td>
                     {percent(o.percent)}
                     <progress

@@ -785,6 +785,50 @@ export async function createFinanceReportPdf(
     `Cash paid in range is already included in business expenses. Cumulative progress, overdue and next unpaid dates are calculated as of ${r.options.asOf}.`,
   );
   table(
+    "Accumulated owner balances through report end month",
+    [
+      col("Owner", 18),
+      col("Earlier unpaid", 18, true),
+      col("Selected month unpaid", 18, true),
+      col("Confirmed owed", 18, true),
+      col("Estimates", 18, true),
+      col("Overpaid", 18, true),
+    ],
+    r.cumulativeOwners.map((o) =>
+      row(
+        o.owner,
+        money(o.previous_unpaid),
+        money(o.selected_unpaid),
+        money(o.confirmed_unpaid),
+        money(o.estimated_unpaid),
+        money(o.overpaid),
+      ),
+    ),
+    "Earlier and selected-month balances include estimates. Only confirmed calendar months can be paid. Payments settle the oldest unpaid month first; loss months do not erase arrears. Payment visibility uses the report as-of date.",
+  );
+  table(
+    "Combined owner payments through as-of date",
+    [
+      col("Paid on", 14),
+      col("Owner", 14),
+      col("From", 12),
+      col("Amount", 18, true),
+      col("Months through", 14),
+      col("Reference / status", 28),
+    ],
+    r.ownerPayments.map((p) =>
+      row(
+        p.paid_on,
+        p.owner,
+        p.account,
+        money(p.amount_cents),
+        p.through_month,
+        `${p.reference}\n${p.voided_at ? "Removed · excluded from cash" : "Recorded"}`,
+      ),
+    ),
+    "Headers group the monthly payout allocations; do not deduct these amounts a second time. Corrections and removals retain audit history.",
+  );
+  table(
     "Monthly owner settlement",
     [
       col("Calendar month", 14),
@@ -1093,15 +1137,15 @@ export async function createFinanceReportPdf(
     ["Business expenses since ROI start", money(r.roi.expense)],
     ["Cash net since ROI start", money(r.roi.net)],
     ["Marked capital purchase add-back", money(r.roi.capitalCosts)],
-    ["Cash return toward capital recovery", money(r.roi.returned)],
+    ["Business operating return (ROI basis)", money(r.roi.returned)],
     [
       "ROI percentage",
       r.roi.percent === null
         ? "Not available - no capital"
         : `${r.roi.percent.toFixed(2)}%`,
     ],
-    ["Capital still to recover", money(r.roi.remaining)],
-    ["Surplus over capital", money(r.roi.surplus)],
+    ["Capital returned through payouts", money(r.roi.capitalReturned)],
+    ["Capital still to recover through payouts", money(r.roi.ownerRemaining)],
   ];
   const roiTop = y;
   for (const [i, [label, value]] of roiRows.entries()) {
@@ -1117,7 +1161,7 @@ export async function createFinanceReportPdf(
     8,
   );
   paragraph(
-    "Owner recovery below compares each contribution with actual owner payouts since the ROI start. It is separate from the business ROI percentage and monthly share entitlement.",
+    "Owner recovery compares contributions with actual payouts since each owner's first contribution. Unpaid shares, loan repayments and deductions for partners' debts to Gardens do not count as returned capital. Contributions and ownership remain unchanged.",
     8,
   );
   table(
@@ -1125,7 +1169,7 @@ export async function createFinanceReportPdf(
     [
       col("Owner", 24),
       col("Contributed to date", 23, true),
-      col("Actual payouts since ROI start", 23, true),
+      col("Actual payouts received", 23, true),
       col("Unrecovered capital", 23, true),
       col("Recovered", 18, true),
     ],

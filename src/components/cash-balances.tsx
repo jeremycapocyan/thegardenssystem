@@ -1,4 +1,5 @@
 "use client";
+import { assertOwnerPaymentFragmentEditable } from "@/lib/owner-payouts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useWorkspace } from "./workspace-provider";
@@ -162,6 +163,7 @@ export function CashBalances() {
         posted_on: String(f.get("posted_on")),
       };
       validateCashAllocation(data, a);
+      assertOwnerPaymentFragmentEditable(ws.data, a.payout_id);
       if (
         ws.mode === "demo" &&
         ws.data.partner_cash?.spends.some(
@@ -188,6 +190,7 @@ export function CashBalances() {
   }
   async function unassign(a: CashAllocation) {
     await mutate(async () => {
+      assertOwnerPaymentFragmentEditable(ws.data, a.payout_id);
       if (
         ws.mode === "demo" &&
         ws.data.partner_cash?.spends.some(

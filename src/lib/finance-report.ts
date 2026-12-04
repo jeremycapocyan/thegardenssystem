@@ -9,6 +9,7 @@ import {
 } from "./partners";
 import { cashSummary, accountBridge, type CashData } from "./balances";
 import { roiSummary } from "./roi";
+import { cumulativeOwnerBalances } from "./owner-payouts";
 import {
   addDays,
   addMonths,
@@ -180,6 +181,21 @@ export function buildFinanceReport(
     };
   });
   const warnings: string[] = [];
+  const cumulativeOwners = cumulativeOwnerBalances(data, monthStart(end), asOf);
+  const staleOwnerMonths = new Set(
+    cumulativeOwners.flatMap((o) =>
+      o.months.filter((m) => m.needs_review).map((m) => m.month),
+    ),
+  );
+  for (const month of staleOwnerMonths)
+    warnings.push(
+      `${month}: a carried owner settlement requires review; its frozen balance remains unchanged until explicit reversal/reconfirmation.`,
+    );
+  for (const o of cumulativeOwners)
+    if (o.overpaid > 0)
+      warnings.push(
+        `${o.owner}: historical owner overpayment ${o.overpaid / 100} PHP requires review before another combined payment.`,
+      );
   for (const m of ownerMonths)
     if (
       m.confirmed &&
@@ -338,6 +354,8 @@ export function buildFinanceReport(
     bills,
     installments,
     ownerMonths,
+    cumulativeOwners,
+    ownerPayments: (data.owner_payments || []).filter((p) => p.paid_on <= asOf),
     daily,
     roi: roiTotal,
     capital,

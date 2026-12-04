@@ -67,6 +67,8 @@ import { getBackend } from "@/lib/backend";
 import { canManage, canViewFinance } from "@/lib/access";
 import { AccountSettings, RestrictedWorkspace } from "./account-settings";
 import { RoiTracker } from "./roi-tracker";
+import { OwnerPayoutsPanel } from "./owner-payouts-panel";
+import { cumulativeOwnerBalances } from "@/lib/owner-payouts";
 import { FinanceReportDialog } from "./finance-report-dialog";
 import { CashBalances } from "./cash-balances";
 import { OndaImportDialog } from "./onda-import-dialog";
@@ -583,6 +585,7 @@ export function FinanceApp({ view }: { view: View }) {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [ownerPaymentRequest, setOwnerPaymentRequest] = useState(0);
   const [toast, setToast] = useState("");
   const [pageError, setPageError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -711,6 +714,10 @@ export function FinanceApp({ view }: { view: View }) {
     term?: Editor["term"],
     revise = false,
   ) {
+    if (kind === "payouts" && !record) {
+      setOwnerPaymentRequest((n) => n + 1);
+      return;
+    }
     setEditor({
       kind,
       record: record as Record<string, unknown> | undefined,
@@ -725,10 +732,15 @@ export function FinanceApp({ view }: { view: View }) {
     label: string,
     term?: Editor["term"],
   ) =>
-    kind === "expenses" &&
-    ws.data.partner_cash?.spends.some(
-      (s) => s.expense_id === record.id && !s.voided_at,
-    ) ? (
+    kind === "payouts" &&
+    ws.data.payouts.some((p) => p.id === record.id && p.owner_payment_id) ? (
+      <a href="#owner-payment-history" className="text-link">
+        Manage combined payment above
+      </a>
+    ) : kind === "expenses" &&
+      ws.data.partner_cash?.spends.some(
+        (s) => s.expense_id === record.id && !s.voided_at,
+      ) ? (
       <Link className="text-link" href="/installments/#partner-cash-advances">
         Partner advance
       </Link>
@@ -950,6 +962,29 @@ export function FinanceApp({ view }: { view: View }) {
           shares.Jeremy / 100,
         ],
       ];
+    if (view === "payouts") {
+      rows.push(
+        [],
+        ["Accumulated balances through", month, "Payments through", asOf],
+        [
+          "Owner",
+          "Earlier unpaid (PHP)",
+          "Selected month unpaid (PHP)",
+          "Confirmed unpaid (PHP)",
+          "Unconfirmed estimates (PHP)",
+          "Overpaid (PHP)",
+        ],
+      );
+      for (const b of cumulativeOwnerBalances(ws.data, month, asOf))
+        rows.push([
+          b.owner,
+          b.previous_unpaid / 100,
+          b.selected_unpaid / 100,
+          b.confirmed_unpaid / 100,
+          b.estimated_unpaid / 100,
+          b.overpaid / 100,
+        ]);
+    }
     if (view === "dashboard" || view === "payouts" || view === "expenses")
       rows.push(
         [],
@@ -1149,7 +1184,7 @@ export function FinanceApp({ view }: { view: View }) {
                 >
                   {view === "installments"
                     ? "Partner advances"
-                    : "Capital recovery"}
+                    : "Partners repay Gardens"}
                 </a>
               )}
               {view === "income" && admin && (
@@ -1881,6 +1916,9 @@ export function FinanceApp({ view }: { view: View }) {
                     type="date"
                     aria-label="Owner payouts as of"
                     value={asOf}
+                    onInput={(e) => {
+                      if (e.currentTarget.value) setAsOf(e.currentTarget.value);
+                    }}
                     onChange={(e) => {
                       if (e.target.value) setAsOf(e.target.value);
                     }}
@@ -1893,61 +1931,16 @@ export function FinanceApp({ view }: { view: View }) {
                   more records are entered.
                 </div>
               )}
-              <div className="settlement-grid">
-                {ownerBalances.some((o) => o.needsReview) && (
-                  <div className="error-box partner-month-warning">
-                    Recorded income or expenses changed after this month was
-                    confirmed. Owner shares and capital deductions still use the
-                    saved settlement. Review it in Capital recovery.
-                  </div>
-                )}
-                {ownerBalances.map((o, i) => (
-                  <section className="settlement-card" key={o.owner}>
-                    <div className="settlement-owner">
-                      <span className={`owner-avatar owner-${i}`}>
-                        {o.owner[0]}
-                      </span>
-                      <div>
-                        <h2>{o.owner}</h2>
-                        <span>{o.share}% share</span>
-                      </div>
-                      <Badge>{o.status}</Badge>
-                    </div>
-                    <div className="settlement-amount">
-                      <span>
-                        {o.confirmed
-                          ? "Confirmed gross entitlement"
-                          : "Monthly gross entitlement"}
-                      </span>
-                      <strong>{money(o.entitlement)}</strong>
-                    </div>
-                    {o.withheld > 0 && (
-                      <p className="partner-deduction">
-                        Capital withheld: <strong>{money(o.withheld)}</strong>
-                        <br />
-                        Net entitlement after deductions:{" "}
-                        <strong>{money(o.netEntitlement)}</strong>
-                      </p>
-                    )}
-                    <div className="settlement-detail">
-                      <span>
-                        Paid to date<strong>{money(o.paid)}</strong>
-                      </span>
-                      <span>
-                        {o.balance < 0 ? "Overpaid by" : "Still unpaid"}
-                        <strong className={o.balance < 0 ? "negative" : ""}>
-                          {money(Math.abs(o.balance))}
-                        </strong>
-                      </span>
-                    </div>
-                  </section>
-                ))}
-              </div>
+              <OwnerPayoutsPanel
+                month={month}
+                asOf={asOf}
+                openRequest={ownerPaymentRequest}
+              />
               <PartnerAdvances section="capital" month={month} />
               <section className="panel">
                 <div className="panel-heading">
                   <div>
-                    <h2>Payout history</h2>
+                    <h2>Monthly payment allocations</h2>
                     <p>
                       Payments assigned to {displayMonth(month)}, even if paid
                       later.

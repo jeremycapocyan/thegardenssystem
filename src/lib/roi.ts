@@ -34,13 +34,20 @@ export function roiSummary(finance: Dataset, roi: RoiData, asOf: string) {
     : 0;
   const returned = cash.net + capitalCosts;
   const owners = OWNERS.map((owner) => {
+    const firstContribution = capital
+      .filter((c) => c.owner === owner)
+      .map((c) => c.invested_on)
+      .sort()[0];
     const contribution = capital
       .filter((c) => c.owner === owner)
       .reduce((n, c) => n + c.amount_cents, 0);
-    const paid = start
+    const paid = firstContribution
       ? finance.payouts
           .filter(
-            (p) => p.owner === owner && p.paid_on >= start && p.paid_on <= asOf,
+            (p) =>
+              p.owner === owner &&
+              p.paid_on >= firstContribution &&
+              p.paid_on <= asOf,
           )
           .reduce((n, p) => n + p.amount_cents, 0)
       : 0;
@@ -48,8 +55,13 @@ export function roiSummary(finance: Dataset, roi: RoiData, asOf: string) {
       owner,
       contribution,
       paid,
+      recovered: Math.min(contribution, paid),
+      surplus: Math.max(0, paid - contribution),
       remaining: Math.max(0, contribution - paid),
-      percent: contribution > 0 ? (paid / contribution) * 100 : null,
+      percent:
+        contribution > 0
+          ? (Math.min(paid, contribution) / contribution) * 100
+          : null,
     };
   });
   return {
@@ -64,6 +76,13 @@ export function roiSummary(finance: Dataset, roi: RoiData, asOf: string) {
     remaining: Math.max(0, invested - returned),
     surplus: Math.max(0, returned - invested),
     owners,
+    capitalReturned: owners.reduce((n, o) => n + o.recovered, 0),
+    ownerRemaining: owners.reduce((n, o) => n + o.remaining, 0),
+    payoutSurplus: owners.reduce((n, o) => n + o.surplus, 0),
+    ownerRecoveryPercent:
+      invested > 0
+        ? (owners.reduce((n, o) => n + o.recovered, 0) / invested) * 100
+        : null,
   };
 }
 export function roiTrend(finance: Dataset, roi: RoiData, asOf: string) {

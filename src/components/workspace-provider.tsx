@@ -22,6 +22,7 @@ import { todayInManila } from "@/lib/finance";
 import { canManage } from "@/lib/access";
 import { guardPartnerManual } from "@/lib/partners-demo";
 import { guardPartnerCashManual } from "@/lib/partner-cash-demo";
+import { assertOwnerPaymentFragmentEditable } from "@/lib/owner-payouts";
 import {
   EMPTY_DATA,
   type Collection,
@@ -310,6 +311,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     async save(collection, values) {
       assertAdmin();
+      if (collection === "payouts")
+        assertOwnerPaymentFragmentEditable(data, String(values.id || ""));
       if (collection === "income") {
         const existing = data.income.find((row) => row.id === values.id);
         if (existing?.onda_key)
@@ -371,6 +374,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await finishSave();
     },
     async remove(collection, id) {
+      if (collection === "payouts")
+        assertOwnerPaymentFragmentEditable(data, id);
       if (
         collection === "income" &&
         data.income.some((i) => i.id === id && (i.onda_key || i.onda_split))
