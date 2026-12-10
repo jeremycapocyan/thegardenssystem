@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import { WorkspaceProvider } from "@/components/workspace-provider";
 import "./globals.css";
 import "./team.css";
 import "./brand.css";
 import "./refunds.css";
+import "./premium.css";
+
+const inter = localFont({
+  src: "../../public/fonts/InterVariable.woff2",
+  variable: "--font-interface",
+  display: "swap",
+  weight: "100 900",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -20,7 +29,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" className={inter.variable}>
       <body>
         <a className="skip-link" href="#main-content">
           Skip to main content

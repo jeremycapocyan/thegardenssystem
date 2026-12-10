@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { CourtMark, Login } from "./finance-app";
 import { useWorkspace } from "./workspace-provider";
+import { useNavigationDrawer } from "./use-navigation-drawer";
 import { useTeam } from "./use-team";
 import { TeamDialog, type TeamEditor } from "./team-dialog";
 import { CourtScanner } from "./court-scanner";
@@ -119,6 +120,8 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
     [menu, setMenu] = useState(false),
     [scanner, setScanner] = useState(false),
     [allRequests, setAllRequests] = useState(true);
+  const navigationRef = useRef<HTMLElement>(null);
+  useNavigationDrawer(menu, setMenu, navigationRef);
   const [court, setCourt] = useState(""),
     [svg, setSvg] = useState("");
   const clockNonce = useRef<{
@@ -476,14 +479,28 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
           onClick={() => setMenu(false)}
         />
       )}
-      <aside className={`sidebar ${menu ? "open" : ""}`}>
-        <Link href={admin ? "/team/" : "/employee/"} className="brand">
-          <CourtMark size={40} />
-          <span>
-            THE GARDENS
-            <small>{admin ? "People & payroll" : "Employee portal"}</small>
-          </span>
-        </Link>
+      <aside
+        ref={navigationRef}
+        id="team-navigation"
+        className={`sidebar ${menu ? "open" : ""}`}
+        aria-label="People navigation"
+      >
+        <div className="sidebar-brand-row">
+          <Link href={admin ? "/team/" : "/employee/"} className="brand">
+            <CourtMark size={40} />
+            <span>
+              The Gardens
+              <small>{admin ? "People & payroll" : "Employee portal"}</small>
+            </span>
+          </Link>
+          <button
+            className="icon-button navigation-close"
+            aria-label="Close navigation"
+            onClick={() => setMenu(false)}
+          >
+            <X size={20} />
+          </button>
+        </div>
         <div className="nav-label">{admin ? "YOUR TEAM" : "MY WORKSPACE"}</div>
         <nav aria-label="Employee navigation">
           {tabs.map((item) => {
@@ -495,7 +512,7 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                 onClick={() => nav(item.id as Tab)}
                 aria-current={tab === item.id ? "page" : undefined}
               >
-                <Icon size={19} />
+                <Icon size={18} aria-hidden="true" />
                 {item.label}
               </button>
             );
@@ -553,6 +570,8 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
             <button
               className="menu-button icon-button"
               aria-label="Open navigation"
+              aria-expanded={menu}
+              aria-controls="team-navigation"
               onClick={() => setMenu(true)}
             >
               <Menu size={22} />

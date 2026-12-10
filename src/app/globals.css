@@ -2247,28 +2247,6 @@ td > strong {
   }
 }
 @media (max-width: 430px) {
-  .stats-grid:not(.two) {
-    grid-template-columns: 1fr 1fr;
-  }
-  .stats-grid:not(.two) > .stat:last-child {
-    grid-column: 1/-1;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    gap: 4px;
-  }
-  .stats-grid:not(.two) > .stat:last-child .stat-top {
-    margin: 0;
-  }
-  .stats-grid:not(.two) > .stat:last-child > strong {
-    text-align: right;
-    font-size: 26px;
-  }
-  .stats-grid:not(.two) > .stat:last-child .stat-note {
-    margin: 2px 0 0;
-    grid-column: 1/-1;
-    min-height: 0;
-  }
   .stat > strong {
     font-size: 23px;
   }

@@ -41,6 +41,7 @@ import {
   X,
 } from "lucide-react";
 import { useWorkspace } from "./workspace-provider";
+import { useNavigationDrawer } from "./use-navigation-drawer";
 import { RecordModal, type Editor } from "./record-modal";
 import { CashFlowChart, ExpenseMix } from "./charts";
 import {
@@ -127,6 +128,14 @@ const navigation = [
     icon: RefreshCw,
   },
 ] as const;
+const navigationGroups: { label: string; views: View[] }[] = [
+  {
+    label: "MONEY",
+    views: ["dashboard", "income", "expenses", "balances", "refunds"],
+  },
+  { label: "PLANNING", views: ["bills", "installments", "payouts", "roi"] },
+  { label: "MANAGEMENT", views: ["settings"] },
+];
 const headings: Record<View, { title: string; subtitle: string }> = {
   refunds: {
     title: "Refunds & booking requests",
@@ -139,9 +148,8 @@ const headings: Record<View, { title: string; subtitle: string }> = {
       "Track cash on hand, bank funds, and your withdrawable booking balance.",
   },
   dashboard: {
-    title: "Your court, at a glance.",
-    subtitle:
-      "A clear picture of what came in, what went out, and what’s yours.",
+    title: "Finance overview",
+    subtitle: "Income, payments, and owner shares in one place.",
   },
   income: {
     title: "Income",
@@ -589,6 +597,8 @@ export function FinanceApp({ view }: { view: View }) {
   const [toast, setToast] = useState("");
   const [pageError, setPageError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const navigationRef = useRef<HTMLElement>(null);
+  useNavigationDrawer(menuOpen, setMenuOpen, navigationRef);
   const [refreshing, setRefreshing] = useState(false);
   const [deletion, setDeletion] = useState<{
     collection: Collection | "bills";
@@ -1047,38 +1057,59 @@ export function FinanceApp({ view }: { view: View }) {
           onClick={() => setMenuOpen(false)}
         />
       )}
-      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-        <Link href="/" className="brand">
-          <CourtMark size={40} />
-          <span>
-            THE GARDENS<small>Pickleball finance</small>
-          </span>
-        </Link>
-        <div className="nav-label">YOUR WORKSPACE</div>
+      <aside
+        ref={navigationRef}
+        id="finance-navigation"
+        className={`sidebar ${menuOpen ? "open" : ""}`}
+        aria-label="Workspace navigation"
+      >
+        <div className="sidebar-brand-row">
+          <Link href="/" className="brand">
+            <CourtMark size={40} />
+            <span>
+              The Gardens<small>Business workspace</small>
+            </span>
+          </Link>
+          <button
+            className="icon-button navigation-close"
+            aria-label="Close navigation"
+            onClick={() => setMenuOpen(false)}
+          >
+            <X size={20} />
+          </button>
+        </div>
         <nav aria-label="Main navigation">
-          {navigation.map((item) => {
-            if (item.view === "refunds" && !admin) return null;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.view}
-                href={item.href}
-                onClick={() => setMenuOpen(false)}
-                className={`nav-item ${view === item.view ? "active" : ""}`}
-                aria-current={view === item.view ? "page" : undefined}
-              >
-                <Icon size={19} />
-                {item.label}
-                {view === item.view && <span className="nav-dot" />}
-              </Link>
-            );
-          })}
-          {canManage(ws.profile, "team") && (
-            <Link className="nav-item" href="/team/">
-              <Users size={19} />
-              Employees & payroll
-            </Link>
-          )}
+          {navigationGroups.map((group) => (
+            <div className="navigation-group" key={group.label}>
+              <div className="nav-label">{group.label}</div>
+              {group.views.map((itemView) => {
+                const item = navigation.find((n) => n.view === itemView);
+                if (!item) return null;
+                if (item.view === "refunds" && !admin) return null;
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.view}
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    className={`nav-item ${view === item.view ? "active" : ""}`}
+                    aria-current={view === item.view ? "page" : undefined}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                    {item.label}
+                    {view === item.view && <span className="nav-dot" />}
+                  </Link>
+                );
+              })}
+              {group.label === "MANAGEMENT" &&
+                canManage(ws.profile, "team") && (
+                  <Link className="nav-item" href="/team/">
+                    <Users size={19} />
+                    Employees & payroll
+                  </Link>
+                )}
+            </div>
+          ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="split-note">
@@ -1122,6 +1153,8 @@ export function FinanceApp({ view }: { view: View }) {
               className="icon-button menu-button"
               onClick={() => setMenuOpen(true)}
               aria-label="Open navigation"
+              aria-expanded={menuOpen}
+              aria-controls="finance-navigation"
             >
               <Menu size={21} />
             </button>
@@ -1172,7 +1205,9 @@ export function FinanceApp({ view }: { view: View }) {
           <div className="page-heading">
             <div>
               <span className="eyebrow">
-                {view === "dashboard" ? "THE DAILY PICTURE" : "COURT FINANCE"}
+                {view === "dashboard"
+                  ? "BUSINESS AT A GLANCE"
+                  : "COURT FINANCE"}
               </span>
               <h1>{headings[view].title}</h1>
               <p>{headings[view].subtitle}</p>
@@ -1350,15 +1385,24 @@ export function FinanceApp({ view }: { view: View }) {
                   <dd>{money(summary.installment)}</dd>
                 </div>
               </dl>
-              <PayoutExpenseSummary
-                recordedExpenses={summary.expense}
-                distribution={distribution}
-              />
+              <details className="payout-disclosure">
+                <summary>
+                  <span>
+                    <ShieldCheck size={17} aria-hidden="true" /> Understand your
+                    payout basis
+                  </span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </summary>
+                <PayoutExpenseSummary
+                  recordedExpenses={summary.expense}
+                  distribution={distribution}
+                />
+              </details>
               <div className="analytics-grid">
                 <section className="panel cash-panel">
                   <div className="panel-heading">
                     <div>
-                      <h2>Income, recorded payments & payout basis</h2>
+                      <h2>Income & payments</h2>
                       <p>
                         {period === "daily"
                           ? "The latest 30 days"
