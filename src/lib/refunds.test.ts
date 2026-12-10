@@ -11,6 +11,7 @@ const input = () => ({
   phone: "09123456789",
   service: "court",
   court: "2",
+  court_hours_used: "0",
   starts_at: "2026-12-05T19:00",
   ends_at: "2026-12-05T21:00",
   reason: "Rain",
@@ -82,6 +83,58 @@ test("only receipt image signatures within the upload limit are accepted", () =>
     "image/png",
   );
   assert.throws(() => receiptType(new Uint8Array(3000001)), /3 MB/);
+});
+
+test("court refunds require actual hours used, including zero, bounded by reserved duration", () => {
+  const now = new Date("2026-12-06T00:00:00Z");
+  for (const hours of ["0", "0.5", "1.25", "2"])
+    assert.equal(
+      validateRefundForm({ ...input(), court_hours_used: hours }, now)
+        .court_hours_used,
+      Number(hours),
+    );
+  for (const hours of [
+    undefined,
+    null,
+    "",
+    -1,
+    "NaN",
+    "Infinity",
+    "1e0",
+    "0.001",
+    "2.01",
+    true,
+  ])
+    assert.throws(
+      () => validateRefundForm({ ...input(), court_hours_used: hours }, now),
+      /court hours used|hours of court used|Hours of court used/,
+    );
+  const overnight = validateRefundForm(
+    {
+      ...input(),
+      starts_at: "2026-12-05T23:00",
+      ends_at: "2026-12-06T01:00",
+      court_hours_used: "1.5",
+    },
+    now,
+  );
+  assert.equal(overnight.court_hours_used, 1.5);
+  for (const changes of [
+    { service: "open_play", court: "" },
+    { resolution: "voucher" },
+    {
+      resolution: "reschedule",
+      preferred_start: "2026-12-07T19:00",
+      preferred_end: "2026-12-07T21:00",
+    },
+  ])
+    assert.equal(
+      validateRefundForm(
+        { ...input(), ...changes, court_hours_used: undefined },
+        now,
+      ).court_hours_used,
+      null,
+    );
 });
 test("refunds require GCash or Bank receiving details and normalize Philippine GCash numbers", () => {
   const now = new Date("2026-12-04T00:00:00Z");

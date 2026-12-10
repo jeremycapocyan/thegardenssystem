@@ -315,7 +315,7 @@ export async function createExecutiveFinancePdf(
   const used = paragraph(a.assessment, m, 480, cw, 9, 3);
   paragraph(a.adjustment, m, 484 + used, cw, 8.5, 4, false, muted);
   text(
-    `Customer refunds paid: ${money(r.refunds.paid_cents)} · already deducted from income`,
+    `Customer refunds paid: ${money(r.refunds.paid_cents)} · counted once in the recorded result`,
     m,
     582,
     7.5,

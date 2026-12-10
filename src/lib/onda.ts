@@ -57,7 +57,8 @@ export interface OndaContext {
     date: string;
     amount: number;
     account: "cash" | "bank";
-    income_id: string;
+    income_id: string | null;
+    expense_id?: string | null;
     onda_identity: string | null;
   }[];
   voucher_bookings?: string[];
@@ -93,7 +94,8 @@ export interface OndaPreview {
   refund_matches?: {
     identity: string;
     payment_id: string;
-    income_id: string;
+    income_id: string | null;
+    expense_id?: string | null;
     account: "cash" | "bank";
   }[];
   encoding_version?: 2;

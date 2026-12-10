@@ -732,8 +732,13 @@ export function FinanceApp({ view }: { view: View }) {
     label: string,
     term?: Editor["term"],
   ) =>
-    kind === "payouts" &&
-    ws.data.payouts.some((p) => p.id === record.id && p.owner_payment_id) ? (
+    kind === "expenses" &&
+    ws.data.expenses.some((e) => e.id === record.id && e.refund_payment_id) ? (
+      <Link href="/refunds/" className="text-link">
+        Manage refund
+      </Link>
+    ) : kind === "payouts" &&
+      ws.data.payouts.some((p) => p.id === record.id && p.owner_payment_id) ? (
       <a href="#owner-payment-history" className="text-link">
         Manage combined payment above
       </a>

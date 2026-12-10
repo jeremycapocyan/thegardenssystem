@@ -60,8 +60,9 @@ export function RefundActionSummary() {
           </p>
           <p className="refund-inline-note">
             Outstanding credit is separate from available cash. Actual paid
-            refunds are already deducted from income. Refresh the workspace to
-            check for new requests.
+            refunds are counted once in the recorded result. New tracker
+            payments are expenses. Refresh the workspace to check for new
+            requests.
           </p>
         </>
       ) : (

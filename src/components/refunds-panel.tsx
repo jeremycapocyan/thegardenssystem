@@ -606,6 +606,16 @@ export function RefundsPanel() {
                 ? `Court ${r.data.court}`
                 : "Open play"}
             </dd>
+            {r.data.service === "court" && r.data.resolution === "refund" && (
+              <>
+                <dt>Hours of court used</dt>
+                <dd>
+                  {r.data.court_hours_used == null
+                    ? "Not recorded · earlier request"
+                    : `${r.data.court_hours_used} hour${r.data.court_hours_used === 1 ? "" : "s"}`}
+                </dd>
+              </>
+            )}
             <dt>Reason</dt>
             <dd>
               {r.data.reason} ·{" "}
@@ -772,6 +782,11 @@ export function RefundsPanel() {
                                 ? "Matched to Onda"
                                 : "Recorded"}
                           </small>
+                          <small>
+                            {p.created_expense
+                              ? "Customer refunds expense"
+                              : "Earlier income adjustment"}
+                          </small>
                         </td>
                         <td>
                           {p.reference}
@@ -788,7 +803,8 @@ export function RefundsPanel() {
                                 Edit
                               </button>
                               {!p.onda_identity &&
-                                p.created_income !== false && (
+                                (p.created_expense ||
+                                  p.created_income !== false) && (
                                   <button
                                     className="button secondary"
                                     disabled={busy}
@@ -935,8 +951,10 @@ export function RefundsPanel() {
                   <>
                     <p className="setup-note">
                       Record money already returned. This does not initiate a
-                      bank transfer. Link an existing negative-income return if
-                      it is already in the tracker.
+                      bank transfer. New payments automatically create a
+                      Customer refunds expense and deduct the selected Cash or
+                      Bank account once. Link an existing negative-income return
+                      if it is already in the tracker.
                     </p>
                     {action === "pay" && (
                       <label className="field">
@@ -947,7 +965,7 @@ export function RefundsPanel() {
                           onChange={(e) => setExisting(e.target.value)}
                         >
                           <option value="">
-                            New actual payment · post once
+                            New actual payment · create refund expense
                           </option>
                           {existingRows.map((i) => (
                             <option key={i.id} value={i.id}>

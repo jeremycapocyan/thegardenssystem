@@ -233,6 +233,26 @@ export function RefundRequestForm() {
                     </select>
                   </label>
                 )}
+                {service === "court" && resolution === "refund" && (
+                  <label className="field">
+                    <span>Hours of court used</span>
+                    <input
+                      name="court_hours_used"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      max="24"
+                      step="0.01"
+                      required
+                      placeholder="e.g. 1.5"
+                    />
+                    <small>
+                      Enter 0 if you did not use the court. For example, 1.5
+                      means 1 hour and 30 minutes. Do not exceed your reserved
+                      session’s duration.
+                    </small>
+                  </label>
+                )}
                 {resolution === "refund" && (
                   <>
                     {mode === "bank" && (

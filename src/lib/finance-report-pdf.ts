@@ -1333,7 +1333,7 @@ export async function createFinanceReportPdf(
     [col("Measure", 65), col("PHP", 35, true)],
     [
       row(
-        "Actual refunds paid in the selected period (already deducted from income)",
+        "Actual refunds paid in the selected period (counted once in the recorded result)",
         money(r.refunds.paid_cents),
       ),
       row(
@@ -1345,7 +1345,7 @@ export async function createFinanceReportPdf(
         money(r.refunds.voucher_credit_cents),
       ),
     ],
-    "Requests and voucher issuance do not move cash. Refund payments reduce income and the actual paying account once. Customer contacts, account numbers and receipt images are excluded.",
+    "Requests and voucher issuance do not move cash. New tracker-paid refunds are Customer refunds expenses; historical income adjustments remain unchanged. Each payment reduces the recorded result and actual paying account once. Customer contacts, account numbers and receipt images are excluded.",
   );
   table(
     "Refund payment supporting records",

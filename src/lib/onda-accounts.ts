@@ -20,6 +20,7 @@ export interface OndaAccountContext extends OndaContext {
   settings?: CashSettings | null;
 }
 export interface OndaAccountEntry {
+  refund_expense_cents?: number;
   key: string;
   reference: string;
   date: string;
@@ -36,7 +37,8 @@ export interface OndaAccountPreview extends OndaPreview {
   refund_matches?: {
     identity: string;
     payment_id: string;
-    income_id: string;
+    income_id: string | null;
+    expense_id?: string | null;
     account: "cash" | "bank";
   }[];
   encoding_version: 2;
@@ -59,7 +61,15 @@ export function buildOndaAccountPreview(
         ? { ...i, amount_cents: i.amount_cents + link.source_amount }
         : i;
     });
-  const base = buildOndaPreview(report, { ...ctx, income, allocations: [] });
+  const expenseRefunds = new Set(
+    (ctx.refund_payments || []).map((p) => p.expense_id).filter(Boolean),
+  );
+  const base = buildOndaPreview(report, {
+    ...ctx,
+    income,
+    expenses: ctx.expenses.filter((e) => !expenseRefunds.has(e.id)),
+    allocations: [],
+  });
   const refundMatches: NonNullable<OndaAccountPreview["refund_matches"]> = [];
   for (const item of base.refunds) {
     const r = item.data;
@@ -80,6 +90,7 @@ export function buildOndaAccountPreview(
         identity: r.identity,
         payment_id: p.id,
         income_id: p.income_id,
+        ...(p.expense_id ? { expense_id: p.expense_id } : {}),
         account: p.account,
       });
     } else if (
@@ -136,6 +147,7 @@ export function buildOndaAccountPreview(
     method: string,
     amount_cents: number,
     notes: string,
+    refundExpenseCents?: number,
   ) => {
     const proposal = base.proposals.find(
       (p) => p.date === date && p.kind === kind,
@@ -153,6 +165,9 @@ export function buildOndaAccountPreview(
         `${reference}: the imported entry changed. Review it before importing.`,
       );
     entries.push({
+      ...(refundExpenseCents === undefined
+        ? {}
+        : { refund_expense_cents: refundExpenseCents }),
       key,
       reference,
       date,
@@ -193,16 +208,28 @@ export function buildOndaAccountPreview(
       `${ondaCategory(t.kind)} · ${t.reference} · ${t.method}${t.fee ? " · Onda fee included" : ""}${!amount ? ` · ${t.status}` : ""}`,
     );
   }
-  for (const r of refunds.values())
+  for (const r of refunds.values()) {
+    const expensePayment = (ctx.refund_payments || []).find(
+      (p) =>
+        p.expense_id &&
+        (p.onda_identity === r.identity ||
+          refundMatches.some(
+            (m) => m.identity === r.identity && m.payment_id === p.id,
+          )),
+    );
     add(
       `refund:${r.identity}`,
       r.reference,
       r.date,
       r.kind,
       "Cash",
-      -r.amount,
-      `Cash return · ${r.reference}`,
+      expensePayment ? 0 : -r.amount,
+      expensePayment
+        ? `Customer refund recorded in expenses · ${r.reference}`
+        : `Cash return · ${r.reference}`,
+      expensePayment ? r.amount : undefined,
     );
+  }
   if (!ctx.settings)
     base.blockers.push(
       "Set opening balances in Cash & balances before importing automatic account entries.",

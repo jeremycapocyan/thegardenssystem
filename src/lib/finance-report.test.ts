@@ -49,7 +49,86 @@ test("CEO brief keeps payout costs, raw operating result and partner debt distin
   );
   assert.match(executiveReportFileName(r), /CEO-Finance.*SAMPLE\.pdf$/);
 });
-test("customer refunds remain one income deduction while unpaid refunds and vouchers remain separate obligations", () => {
+test("new refund expenses keep sales unchanged and reduce profit and available funds only once", () => {
+  const finance = structuredClone(EMPTY_DATA);
+  finance.income = [
+    {
+      id: "sale",
+      category_id: "income",
+      business_date: "2026-11-01",
+      amount_cents: 1000000,
+      notes: "",
+    },
+  ];
+  finance.expenses = [
+    {
+      id: "refund-expense",
+      paid_on: "2026-11-05",
+      category_id: "refund",
+      payment_kind: "operating",
+      fixed_bill_id: null,
+      installment_id: null,
+      due_month: null,
+      amount_cents: 100000,
+      reference: "BANK-REFUND",
+      notes: "Customer refund",
+      refund_payment_id: "payment",
+    },
+  ];
+  const r = buildFinanceReport(
+    {
+      ...source(),
+      finance,
+      roi: { capital: [], exclusions: [] },
+      balances: {
+        settings: {
+          start_date: "2026-11-01",
+          cash: 0,
+          bank: 1000000,
+          booking: 0,
+        },
+        movements: [],
+        allocations: [
+          {
+            id: "alloc",
+            income_id: null,
+            expense_id: "refund-expense",
+            payout_id: null,
+            account: "bank",
+            amount_cents: 100000,
+            posted_on: "2026-11-05",
+          },
+        ],
+      },
+      refund_finance: {
+        payments: [
+          {
+            id: "payment",
+            request_id: "r",
+            paid_on: "2026-11-05",
+            amount_cents: 100000,
+            account: "bank",
+            reference: "BANK-REFUND",
+            voided_at: null,
+          },
+        ],
+        credits: [],
+        redemptions: [],
+        obligations: [],
+      },
+    },
+    options,
+    true,
+  );
+  assert.equal(r.cash.income, 1000000);
+  assert.equal(r.cash.expense, 100000);
+  assert.equal(r.cash.net, 900000);
+  assert.equal(r.distribution.payout_basis_cents, 900000);
+  assert.equal(r.balances!.balances.bank, 900000);
+  assert.equal(r.refunds.paid_cents, 100000);
+});
+
+test("historical customer refunds remain one income deduction while unpaid refunds and vouchers remain separate obligations", () => {
   const s = {
     ...source(),
     finance: structuredClone(EMPTY_DATA),

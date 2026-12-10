@@ -37,7 +37,7 @@ test("refund requests, credits and closing checks preserve one financial posting
     day = new Date(now.valueOf() + 8 * 3600000).toISOString().slice(0, 10),
     start = new Date(now.valueOf() - 3600000).toISOString(),
     end = now.toISOString();
-  const submit = async (resolution = "refund") => {
+  const submit = async (resolution = "refund", hours: unknown = 0) => {
     const id = randomUUID(),
       data = {
         email: id + "@example.test",
@@ -45,6 +45,7 @@ test("refund requests, credits and closing checks preserve one financial posting
         phone: "09123456789",
         service: "court",
         court: "1",
+        court_hours_used: hours,
         starts_at: start,
         ends_at: end,
         reason: "Rain",
@@ -124,7 +125,7 @@ test("refund requests, credits and closing checks preserve one financial posting
     },
   );
   await t.test(
-    "approval has no expense or income; partial payments deduct Bank exactly once with idempotent retry",
+    "approval has no expense or income; paid refunds create expenses and deduct Bank exactly once",
     async () => {
       const id = await submit();
       await approve(id);
@@ -153,8 +154,8 @@ test("refund requests, credits and closing checks preserve one financial posting
         1,
       );
       assert.equal(
-        (await one("select sum(amount_cents)::int n from garden_income")).n,
-        -60000,
+        (await one("select count(*)::int n from garden_income")).n,
+        0,
       );
       assert.equal(
         (
@@ -190,7 +191,11 @@ test("refund requests, credits and closing checks preserve one financial posting
       );
       assert.equal(
         (await one("select count(*)::int n from garden_expenses")).n,
-        0,
+        2,
+      );
+      assert.equal(
+        (await one("select sum(amount_cents)::int n from garden_expenses")).n,
+        100000,
       );
     },
   );
@@ -203,9 +208,10 @@ test("refund requests, credits and closing checks preserve one financial posting
         admin,
       ]);
       await assert.rejects(
-        db.query("update garden_income set amount_cents=-1 where id=$1", [
-          row.income_id,
-        ]),
+        db.query(
+          "update garden_expenses set notes='Independent change' where id=$1",
+          [row.expense_id],
+        ),
         /Refunds/,
       );
       await db.exec("reset role");
@@ -232,10 +238,9 @@ test("refund requests, credits and closing checks preserve one financial posting
       });
       assert.equal(
         (
-          await one(
-            "select amount_cents::int n from garden_income where id=$1",
-            [row.income_id],
-          )
+          await one("select count(*)::int n from garden_expenses where id=$1", [
+            row.expense_id,
+          ])
         ).n,
         0,
       );
@@ -366,18 +371,36 @@ test("refund requests, credits and closing checks preserve one financial posting
         [admin, staged.upload, "{}", "{}"],
       );
       const source = await one(
-        "select id,refund_payment_id,payment_account,amount_cents::int amount from garden_income where onda_key=$1",
+        "select id,refund_payment_id,payment_account,amount_cents::int amount,onda_hidden from garden_income where onda_key=$1",
         ["refund:" + returned.identity],
       );
-      assert.equal(source.id, payment.income_id);
+      assert.equal(
+        source.id,
+        (
+          await one(
+            "select income_id from garden_refund_payments where id=$1",
+            [payment.id],
+          )
+        ).income_id,
+      );
       assert.equal(source.refund_payment_id, payment.id);
       assert.equal(source.payment_account, "bank");
-      assert.equal(source.amount, -100000);
+      assert.equal(source.amount, 0);
+      assert.equal(source.onda_hidden, true);
       assert.equal(
         (
           await one(
-            "select refund_payment_id from garden_cash_allocations where income_id=$1",
-            [payment.income_id],
+            "select amount_cents::int n from garden_expenses where id=$1",
+            [payment.expense_id],
+          )
+        ).n,
+        100000,
+      );
+      assert.equal(
+        (
+          await one(
+            "select refund_payment_id from garden_cash_allocations where expense_id=$1",
+            [payment.expense_id],
           )
         ).refund_payment_id,
         payment.id,
@@ -579,6 +602,104 @@ test("refund requests, credits and closing checks preserve one financial posting
         if (valid) await call();
         else await assert.rejects(call(), /GCash|receiving/);
       }
+    },
+  );
+  await t.test(
+    "historical income-backed payments retain their original accounting and correction path",
+    async () => {
+      const request = await submit();
+      await approve(request, "BK-HISTORICAL-REFUND");
+      const payment = randomUUID(),
+        income = randomUUID();
+      await db.exec("begin");
+      await db.query("select set_config('gardens.refunds_write','on',true)");
+      await db.query(
+        "insert into garden_refund_payments(id,request_id,paid_on,amount_cents,account,reference,income_id,created_income,created_by) values($1,$2,$3,100000,'cash','HISTORICAL',$4,true,$5)",
+        [payment, request, day, income, admin],
+      );
+      await db.query(
+        "insert into garden_income(id,business_date,category_id,amount_cents,notes,refund_payment_id) values($1,$2,$3,-100000,'Earlier refund',$4)",
+        [income, day, category, payment],
+      );
+      await db.exec("commit");
+      await cmd(request, "edit_payment", {
+        payment_id: payment,
+        amount_cents: 100000,
+        paid_on: day,
+        account: "bank",
+        reference: "HISTORICAL-CORRECTION",
+        reason: "Correct account only",
+      });
+      assert.equal(
+        (
+          await one(
+            "select amount_cents::int n from garden_income where id=$1",
+            [income],
+          )
+        ).n,
+        -100000,
+      );
+      assert.equal(
+        (
+          await one(
+            "select count(*)::int n from garden_expenses where refund_payment_id=$1",
+            [payment],
+          )
+        ).n,
+        0,
+      );
+      await cmd(request, "void_payment", {
+        payment_id: payment,
+        reason: "Fictional legacy correction",
+      });
+      assert.equal(
+        (
+          await one(
+            "select amount_cents::int n from garden_income where id=$1",
+            [income],
+          )
+        ).n,
+        0,
+      );
+    },
+  );
+  await t.test(
+    "court usage is required for new refunds, stored for review and never posts money on submission",
+    async () => {
+      const before = (await one("select count(*)::int n from garden_income")).n;
+      for (const hours of [null, "", -1, 1.001, 1.01, "0.5", true])
+        await assert.rejects(
+          submit("refund", hours),
+          /hours of court used|Hours of court used/,
+        );
+      for (const hours of [0, 0.5, 1]) {
+        const id = await submit("refund", hours);
+        assert.equal(
+          (
+            await one("select data from garden_refund_requests where id=$1", [
+              id,
+            ])
+          ).data.court_hours_used,
+          hours,
+        );
+      }
+      const legacy = await submit("refund", 0);
+      await db.query(
+        "update garden_refund_requests set data=data-'court_hours_used' where id=$1",
+        [legacy],
+      );
+      const workspace = (
+        await one("select garden_refund_workspace($1) v", [admin])
+      ).v;
+      assert.equal(
+        workspace.requests.find((r: any) => r.id === legacy).data
+          .court_hours_used,
+        undefined,
+      );
+      assert.equal(
+        (await one("select count(*)::int n from garden_income")).n,
+        before,
+      );
     },
   );
   await db.close();

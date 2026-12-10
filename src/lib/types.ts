@@ -48,6 +48,7 @@ export interface Income {
   created_at?: string;
 }
 export interface Expense {
+  refund_payment_id?: string | null;
   staff_payment_id?: string | null;
   id: string;
   paid_on: string;

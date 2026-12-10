@@ -8,6 +8,7 @@ export interface RefundForm {
   booking_reference: string;
   service: "court" | "open_play";
   court: string;
+  court_hours_used?: number | null; // Missing in historical submissions.
   starts_at: string;
   ends_at: string;
   reason: "Rain" | "Emergency";
@@ -45,7 +46,9 @@ export interface RefundPayment {
   amount_cents: number;
   account: "cash" | "bank";
   reference: string;
-  income_id: string;
+  income_id: string | null;
+  expense_id?: string | null;
+  created_expense?: boolean;
   onda_identity: string | null;
   voided_at: string | null;
   reason: string;
@@ -235,6 +238,22 @@ export function validateRefundForm(
   )
     throw Error("Choose a reason and request type.");
   const amount_cents = parseMoney(str("amount", 30, true));
+  let court_hours_used: number | null = null;
+  if (service === "court" && resolution === "refund") {
+    const hours = str("court_hours_used", 8, true);
+    if (!/^\d{1,2}(\.\d{1,2})?$/.test(hours))
+      throw Error(
+        "Enter hours of court used as zero or a positive number with up to two decimal places.",
+      );
+    court_hours_used = Number(hours);
+    if (
+      court_hours_used * 3600000 >
+      Date.parse(ends_at) - Date.parse(starts_at)
+    )
+      throw Error(
+        "Hours of court used cannot exceed your reserved session’s duration.",
+      );
+  }
   if (!amount_cents) throw Error("Enter the amount paid.");
   const mode = resolution === "refund" ? str("mode", 10) : "";
   if (resolution === "refund" && !["gcash", "bank"].includes(mode))
@@ -288,6 +307,7 @@ export function validateRefundForm(
     booking_reference: str("booking_reference", 100).toUpperCase(),
     service: service as RefundForm["service"],
     court: service === "court" ? court : "",
+    court_hours_used,
     starts_at,
     ends_at,
     reason: reason as RefundForm["reason"],

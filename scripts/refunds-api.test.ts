@@ -66,6 +66,7 @@ test("public forms and private refund APIs keep identity, totals and receipt acc
       const b = JSON.parse(raw);
       assert.equal(b.p_data.email, "sample@example.test");
       assert.equal(b.p_data.amount_cents, 100000);
+      assert.equal(b.p_data.court_hours_used, 0.5);
       return send({ code: "GR-FICTIONAL", id: b.p_id });
     }
     if (path.startsWith("/storage/v1/object/garden-refund-receipts/")) {
@@ -192,6 +193,7 @@ test("public forms and private refund APIs keep identity, totals and receipt acc
             email: "sample@example.test",
             phone: "09123456789",
             service: "court",
+            court_hours_used: "0.5",
             court: "1",
             starts_at: "2020-01-01T15:30",
             ends_at: "2020-01-01T17:30",
@@ -215,6 +217,16 @@ test("public forms and private refund APIs keep identity, totals and receipt acc
         assert.equal(response.status, 200);
         assert.equal((await response.json()).code, "GR-FICTIONAL");
         assert.equal(reserved, 1);
+        assert.equal(saved, 1);
+        assert.equal(uploads, 1);
+        for (const hours of ["", "-1", "2.01"]) {
+          const invalid = form();
+          invalid.set("court_hours_used", hours);
+          assert.equal(
+            (await submit(request("POST", undefined, invalid))).status,
+            400,
+          );
+        }
         assert.equal(saved, 1);
         assert.equal(uploads, 1);
         const broken = form();
