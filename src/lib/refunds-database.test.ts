@@ -664,6 +664,285 @@ test("refund requests, credits and closing checks preserve one financial posting
     },
   );
   await t.test(
+    "explicit reclassification keeps refund identities, cash and profit; Onda matching reuses the source",
+    async () => {
+      async function legacy(reference: string, allocated = true) {
+        const request = await submit();
+        await approve(request, reference);
+        const payment = randomUUID(),
+          income = randomUUID(),
+          allocation = randomUUID();
+        await db.exec("begin");
+        await db.query("select set_config('gardens.refunds_write','on',true)");
+        await db.query(
+          "insert into garden_refund_payments(id,request_id,paid_on,amount_cents,account,reference,income_id,created_income,created_by) values($1,$2,$3,100000,'cash','ORIGINAL-REFERENCE',$4,true,$5)",
+          [payment, request, day, income, admin],
+        );
+        await db.query(
+          "insert into garden_income(id,business_date,category_id,amount_cents,notes,refund_payment_id,payment_account) values($1,$2,$3,-100000,'Earlier refund',$4,'cash')",
+          [income, day, category, payment],
+        );
+        if (allocated)
+          await db.query(
+            "insert into garden_cash_allocations(id,income_id,account,amount_cents,posted_on,refund_payment_id,created_by,updated_by) values($1,$2,'cash',-100000,$3,$4,$5,$5)",
+            [allocation, income, day, payment, admin],
+          );
+        await db.query(
+          "update garden_refund_requests set state='completed' where id=$1",
+          [request],
+        );
+        await db.exec("commit");
+        return { request, payment, income, allocation };
+      }
+      const ref = "BK-RECLASSIFY",
+        item = await legacy(ref);
+      const position = async () =>
+        (await one("select garden_account_position('cash',$1) v", [day])).v
+          .ledger_cents;
+      const result = async () =>
+        (
+          await one(
+            "select (coalesce((select sum(amount_cents) from garden_income where business_date=$1),0)-coalesce((select sum(amount_cents) from garden_expenses where paid_on=$1),0))::text result",
+            [day],
+          )
+        ).result;
+      const cashBefore = await position(),
+        resultBefore = await result();
+      const paymentBefore = await one(
+        "select paid_on::text,amount_cents::text,account,reference,created_at from garden_refund_payments where id=$1",
+        [item.payment],
+      );
+      const payload = {
+        payment_id: item.payment,
+        reason: "Move earlier refund to Customer refunds expenses",
+      };
+      for (const actor of [viewer, employee, hr])
+        await assert.rejects(
+          cmd(item.request, "reclassify_expense", payload, randomUUID(), actor),
+          /Finance/,
+        );
+      await assert.rejects(
+        cmd(item.request, "reclassify_expense", { ...payload, reason: "" }),
+        /reason/,
+      );
+      await assert.rejects(
+        cmd(item.request, "reclassify_expense", { ...payload, version: 0 }),
+        /changed/,
+      );
+      const version = (
+        await one("select version from garden_refund_requests where id=$1", [
+          item.request,
+        ])
+      ).version;
+      const key = randomUUID(),
+        exact = { ...payload, request_id: item.request, version };
+      for (let n = 0; n < 2; n++)
+        await db.query(
+          "select garden_refund_command($1,$2,'reclassify_expense',$3)",
+          [admin, key, JSON.stringify(exact)],
+        );
+      await assert.rejects(
+        cmd(item.request, "reclassify_expense", payload),
+        /already recorded/,
+      );
+      const payment = await one(
+        "select * from garden_refund_payments where id=$1",
+        [item.payment],
+      );
+      assert.equal(payment.income_id, item.income);
+      assert.equal(payment.created_income, false);
+      assert.equal(payment.created_expense, true);
+      assert.deepEqual(
+        await one(
+          "select paid_on::text,amount_cents::text,account,reference,created_at from garden_refund_payments where id=$1",
+          [item.payment],
+        ),
+        paymentBefore,
+      );
+      assert.equal(
+        (
+          await one("select state from garden_refund_requests where id=$1", [
+            item.request,
+          ])
+        ).state,
+        "completed",
+      );
+      const source = await one(
+        "select amount_cents::int amount,onda_hidden from garden_income where id=$1",
+        [item.income],
+      );
+      assert.deepEqual(source, { amount: 0, onda_hidden: true });
+      const expense = await one(
+        "select e.amount_cents::int amount,e.paid_on::text date,e.reference,c.name from garden_expenses e join garden_categories c on c.id=e.category_id where e.id=$1",
+        [payment.expense_id],
+      );
+      assert.deepEqual(expense, {
+        amount: 100000,
+        date: day,
+        reference: "ORIGINAL-REFERENCE",
+        name: "Customer refunds",
+      });
+      const allocation = await one(
+        "select id,income_id,expense_id,account,amount_cents::int amount,posted_on::text date,refund_payment_id from garden_cash_allocations where id=$1",
+        [item.allocation],
+      );
+      assert.deepEqual(allocation, {
+        id: item.allocation,
+        income_id: null,
+        expense_id: payment.expense_id,
+        account: "cash",
+        amount: 100000,
+        date: day,
+        refund_payment_id: item.payment,
+      });
+      assert.equal(await result(), resultBefore);
+      assert.equal(await position(), cashBefore);
+      // Matching and re-uploading the later source must not replace the retained Income ID.
+      const returned = refund(ref, day, 100000),
+        exported = report(
+          [
+            tx(ref, day, 98000, { gross: 100000, fee: 2000 }),
+            tx("BK-REFUND-FEES", day, 98000, { gross: 100000, fee: 2000 }),
+          ],
+          [returned, refund("BK-REFUND-FEES", day, 100000)],
+          {
+            start: day,
+            end: day,
+            generatedAt: new Date(now.valueOf() + 180000).toISOString(),
+          },
+        );
+      for (let n = 0; n < 2; n++) {
+        const context = (await one("select garden_onda_context($1) v", [admin]))
+          .v;
+        const plan = buildOndaAccountPreview(exported, context);
+        assert.deepEqual(plan.blockers, []);
+        const upload = randomUUID();
+        await db.query(
+          "select garden_onda_prepare($1,$2,$3,$4,1000,$5,$6,$7)",
+          [
+            admin,
+            upload,
+            upload.replaceAll("-", "").repeat(2),
+            "Fictional-reclassification.pdf",
+            JSON.stringify(exported),
+            JSON.stringify(plan),
+            context.fingerprint,
+          ],
+        );
+        await db.query(
+          "select garden_onda_confirm_transactions($1,$2,'{}','{}',false)",
+          [admin, upload],
+        );
+        assert.equal(
+          (
+            await one(
+              "select income_id from garden_refund_payments where id=$1",
+              [item.payment],
+            )
+          ).income_id,
+          item.income,
+        );
+        assert.equal(
+          (
+            await one("select id from garden_income where onda_key=$1", [
+              "refund:" + returned.identity,
+            ])
+          ).id,
+          item.income,
+        );
+        assert.equal(
+          (
+            await one(
+              "select count(*)::int n from garden_expenses where refund_payment_id=$1",
+              [item.payment],
+            )
+          ).n,
+          1,
+        );
+        assert.equal(await position(), cashBefore);
+      }
+      // Unassigned earlier payments stay unassigned; corrections/voids use the expense path.
+      const unassigned = await legacy("BK-RECLASSIFY-UNASSIGNED", false);
+      await cmd(unassigned.request, "reclassify_expense", {
+        payment_id: unassigned.payment,
+        reason: "Explicit historical classification correction",
+      });
+      const changed = await one(
+        "select expense_id from garden_refund_payments where id=$1",
+        [unassigned.payment],
+      );
+      assert.equal(
+        (
+          await one(
+            "select count(*)::int n from garden_cash_allocations where expense_id=$1",
+            [changed.expense_id],
+          )
+        ).n,
+        0,
+      );
+      await cmd(unassigned.request, "edit_payment", {
+        payment_id: unassigned.payment,
+        amount_cents: 100000,
+        paid_on: day,
+        account: "bank",
+        reference: "CORRECTED",
+        reason: "Assign actual paying account",
+      });
+      assert.equal(
+        (
+          await one(
+            "select account from garden_cash_allocations where expense_id=$1",
+            [changed.expense_id],
+          )
+        ).account,
+        "bank",
+      );
+      await cmd(unassigned.request, "void_payment", {
+        payment_id: unassigned.payment,
+        reason: "Remove fictional corrected payment",
+      });
+      assert.equal(
+        (
+          await one("select count(*)::int n from garden_expenses where id=$1", [
+            changed.expense_id,
+          ])
+        ).n,
+        0,
+      );
+      await assert.rejects(
+        cmd(unassigned.request, "reclassify_expense", {
+          payment_id: unassigned.payment,
+          reason: "Voided payment",
+        }),
+        /active refund/,
+      );
+      const inconsistent = await legacy("BK-RECLASSIFY-INCONSISTENT");
+      await db.exec("begin");
+      await db.query("select set_config('gardens.refunds_write','on',true)");
+      await db.query(
+        "update garden_cash_allocations set amount_cents=-50000 where id=$1",
+        [inconsistent.allocation],
+      );
+      await db.exec("commit");
+      await assert.rejects(
+        cmd(inconsistent.request, "reclassify_expense", {
+          payment_id: inconsistent.payment,
+          reason: "Invalid partial assignment",
+        }),
+        /assignments are inconsistent/,
+      );
+      assert.equal(
+        (
+          await one(
+            "select created_expense from garden_refund_payments where id=$1",
+            [inconsistent.payment],
+          )
+        ).created_expense,
+        false,
+      );
+    },
+  );
+  await t.test(
     "court usage is required for new refunds, stored for review and never posts money on submission",
     async () => {
       const before = (await one("select count(*)::int n from garden_income")).n;
