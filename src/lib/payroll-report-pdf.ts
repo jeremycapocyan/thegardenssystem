@@ -109,6 +109,12 @@ export async function createPayrollReportPdf(
     ["Missed-time deduction (already applied)", snapshot.deduction_cents],
     ["Approved overtime pay", snapshot.ot_cents],
     ["Paid leave", snapshot.leave_cents],
+    ...(snapshot.holiday_policy
+      ? ([
+          ["Holiday pay additions", snapshot.holiday_cents || 0],
+          ["Additional regular hours", snapshot.additional_regular_cents || 0],
+        ] as [string, number][])
+      : []),
     ["Gross earnings", r.statement.gross_cents],
     ["Salary advance recovery", r.statement.recovery_cents],
     ["NET SALARY PAYABLE", r.statement.payable_cents],
@@ -139,7 +145,7 @@ export async function createPayrollReportPdf(
   text(`Payment status: ${r.payment_status}`, margin, y, 12, true);
   y -= 20;
   for (const line of lines(
-    "Gross = regular earnings + approved overtime + paid leave. The missed-time deduction is already reflected above; it is not deducted again.",
+    "Gross = regular earnings + additional regular hours + holiday additions + approved overtime + paid leave. Holiday overtime is included in overtime pay. The missed-time deduction is already reflected above; it is not deducted again.",
     w - margin * 2,
     8.5,
   )) {

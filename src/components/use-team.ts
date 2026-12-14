@@ -20,6 +20,7 @@ import {
 } from "@/lib/team";
 import { useWorkspace } from "./workspace-provider";
 import { canManage } from "@/lib/access";
+import { applyHolidayDemoAction } from "@/lib/holiday-pay";
 import type { CutoffRule } from "@/lib/payroll-periods";
 import { type CashData } from "@/lib/balances";
 import {
@@ -68,6 +69,15 @@ export function useTeam() {
           initial = stored;
       } catch {}
       initial.cutoff_rules ??= demoTeam().cutoff_rules;
+      if (!initial.holidays)
+        Object.assign(
+          initial,
+          Object.fromEntries(
+            Object.entries(demoTeam()).filter(([key]) =>
+              key.startsWith("holiday"),
+            ),
+          ),
+        );
       setData(initial);
       setLoading(false);
       setError("");
@@ -98,10 +108,15 @@ export function useTeam() {
     if (ws.mode === "live") {
       if (!navigator.onLine)
         throw Error("Reconnect before recording attendance or payments.");
-      const result = await getBackend()!.rpc("garden_team_command", {
-        p_action: action,
-        p_payload: payload,
-      });
+      const result = await getBackend()!.rpc(
+        action.startsWith("holiday_")
+          ? "garden_holiday_command"
+          : "garden_team_command",
+        {
+          p_action: action,
+          p_payload: payload,
+        },
+      );
       if (result.error) throw Error(friendlyError(result.error));
       await refresh();
       if (action === "release" || action === "pay") await ws.refresh();
@@ -115,6 +130,13 @@ export function useTeam() {
     )
       throw Error("Only Jeremy can manage employee records.");
     const next = structuredClone(data);
+    if (action.startsWith("holiday_")) {
+      if (!canManage(ws.profile, "team"))
+        throw Error("HR management permission required.");
+      applyHolidayDemoAction(next, action, payload);
+      commit(next);
+      return;
+    }
     const id = String(payload.id || crypto.randomUUID());
     const eid = String(
       payload.employee_id ||
@@ -212,6 +234,13 @@ export function useTeam() {
           employee_id: eid,
           work_date: String(payload.date),
           working: payload.working === true,
+          rest_day_for_premium: Object.hasOwn(payload, "rest_day_for_premium")
+            ? typeof payload.rest_day_for_premium === "boolean"
+              ? payload.rest_day_for_premium
+              : null
+            : (data.overrides.find(
+                (o) => o.employee_id === eid && o.work_date === payload.date,
+              )?.rest_day_for_premium ?? null),
           start_time: payload.working
             ? String(payload.start_time || "") || null
             : null,
@@ -332,6 +361,13 @@ export function useTeam() {
       }
     } else if (action === "finalize") {
       const p = previewPayroll(next, eid, String(payload.period_start));
+      if (
+        p.holiday_fingerprint &&
+        p.holiday_fingerprint !== payload.expected_holiday_fingerprint
+      )
+        throw Error(
+          "Payroll or holiday rules changed. Refresh and review before finalizing.",
+        );
       if (p.blockers.length)
         throw Error(
           "Resolve all attendance, schedule and approval issues first.",

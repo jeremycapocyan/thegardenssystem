@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
+import { holidayDayDescription } from "@/lib/holiday-pay";
 import { useWorkspace } from "./workspace-provider";
 import { getBackend } from "@/lib/backend";
 import { displayDate, money, monthStart, monthEnd } from "@/lib/finance";
@@ -350,7 +351,8 @@ export function TimesheetsPanel({
                 <summary>Daily earnings breakdown</summary>
                 <p>
                   Regular earnings already include missed-time deductions. Gross
-                  earnings add approved overtime and paid leave.
+                  earnings add approved overtime, paid leave, holiday additions
+                  and additional regular hours.
                 </p>
                 <div className="table-scroll">
                   <table className="data-table">
@@ -359,6 +361,9 @@ export function TimesheetsPanel({
                         <th>Date</th>
                         <th>Regular earned</th>
                         <th>Missed deduction (already applied)</th>
+                        <th>Holiday / rate</th>
+                        <th>Holiday additions</th>
+                        <th>Additional regular hours</th>
                         <th>Approved OT pay</th>
                         <th>Paid leave</th>
                         <th>Gross earned</th>
@@ -370,6 +375,11 @@ export function TimesheetsPanel({
                           <td>{displayDate(d.date)}</td>
                           <td>{money(d.regular_cents)}</td>
                           <td>{money(d.deduction_cents)}</td>
+                          <td className="holiday-description">
+                            {holidayDayDescription(d)}
+                          </td>
+                          <td>{money(d.holiday_cents || 0)}</td>
+                          <td>{money(d.additional_regular_cents || 0)}</td>
                           <td>{money(d.ot_cents)}</td>
                           <td>{money(d.leave_cents)}</td>
                           <td>{money(d.total_cents)}</td>
@@ -392,6 +402,18 @@ export function TimesheetsPanel({
                 </span>
                 <span>
                   Paid leave<strong>{money(e.totals.leave_cents)}</strong>
+                </span>
+              </div>
+              <div className="roi-reconciliation">
+                <span>
+                  Holiday additions
+                  <strong>{money(e.totals.holiday_cents || 0)}</strong>
+                </span>
+                <span>
+                  Additional regular hours
+                  <strong>
+                    {money(e.totals.additional_regular_cents || 0)}
+                  </strong>
                 </span>
               </div>
               {e.warnings.length > 0 && (

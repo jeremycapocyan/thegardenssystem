@@ -199,6 +199,10 @@ export function TeamDialog({
           ...p,
           date: get("date"),
           working: shiftMode !== "rest",
+          rest_day_for_premium:
+            get("rest_day_for_premium") === "auto"
+              ? null
+              : get("rest_day_for_premium") === "true",
           start_time: shiftMode === "custom" ? get("start_time") : null,
           end_time: shiftMode === "custom" ? get("end_time") : null,
           reason: get("reason"),
@@ -212,7 +216,12 @@ export function TeamDialog({
         };
       if (a === "void")
         p = { ...p, attendance_id: day!.attendance_id, reason: get("reason") };
-      if (a === "finalize") p = { ...p, period_start: editor.period };
+      if (a === "finalize")
+        p = {
+          ...p,
+          period_start: editor.period,
+          expected_holiday_fingerprint: editor.preview?.holiday_fingerprint,
+        };
       if (a === "pay" || a === "release")
         p = {
           ...p,
@@ -584,6 +593,30 @@ export function TeamDialog({
                 Saving resets overtime reviews for this date. Finalized payroll
                 stays locked.
               </p>
+              <Field
+                label="Designated rest day for holiday premiums"
+                hint="Changing shift hours does not remove a rest-day premium. Reassign this only when the designated rest day actually changes."
+              >
+                <select
+                  key={workDate}
+                  name="rest_day_for_premium"
+                  defaultValue={
+                    editor.overrides?.find((o) => o.work_date === workDate)
+                      ?.rest_day_for_premium === true
+                      ? "true"
+                      : editor.overrides?.find((o) => o.work_date === workDate)
+                            ?.rest_day_for_premium === false
+                        ? "false"
+                        : "auto"
+                  }
+                >
+                  <option value="auto">Follow recurring weekly rest day</option>
+                  <option value="true">
+                    This remains a designated rest day
+                  </option>
+                  <option value="false">Reassigned as a regular workday</option>
+                </select>
+              </Field>
             </>
           )}
           {a === "overtime" && (

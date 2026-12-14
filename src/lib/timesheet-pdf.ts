@@ -6,6 +6,7 @@ import {
   type PDFPage,
 } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import { holidayDayDescription } from "./holiday-pay";
 import { displayDate, money } from "./finance";
 import { timeInManila } from "./team";
 import {
@@ -80,7 +81,7 @@ export interface TimesheetPdfAssets {
 export async function createTimesheetPdf(
   report: TimesheetReport,
   assets: TimesheetPdfAssets,
-  options: {attendanceOnly?:boolean;pageOffset?:number} = {},
+  options: { attendanceOnly?: boolean; pageOffset?: number } = {},
 ): Promise<Uint8Array> {
   const {
     regular: regularBytes,
@@ -306,30 +307,59 @@ export async function createTimesheetPdf(
       ]),
       `Recorded time: ${clockDuration(t.recorded_seconds)}   |   Late: ${clockDuration(t.late_seconds)}   |   Undertime: ${clockDuration(t.undertime_seconds)}   |   Approved overtime: ${clockDuration(t.approved_ot_seconds)}. Open shifts are excluded from recorded-time totals.`,
     );
-    if(!options.attendanceOnly) table(
-      employee,
-      "Earnings",
-      [
-        "Work date",
-        "Status",
-        "Regular earned",
-        "Missed deduction (already applied)",
-        "Approved OT pay",
-        "Paid leave",
-        "Gross earned",
-      ],
-      [75, 155, 100, 125, 105, 105, 110],
-      employee.days.map((d) => [
-        displayDate(d.date, { month: "short", year: "2-digit" }),
-        status(d),
-        money(d.regular_cents),
-        money(d.deduction_cents),
-        money(d.ot_cents),
-        money(d.leave_cents),
-        money(d.total_cents),
-      ]),
-      `Regular earned: ${money(t.regular_cents)}   |   Missed-time deduction (already applied): ${money(t.deduction_cents)}   |   Approved OT: ${money(t.ot_cents)}   |   Paid leave: ${money(t.leave_cents)}   |   Gross earnings: ${money(t.gross_cents)}. Gross = regular earned + approved OT + paid leave. Do not subtract the deduction again.`,
-    );
+    if (!options.attendanceOnly)
+      table(
+        employee,
+        "Earnings",
+        [
+          "Work date",
+          "Status",
+          "Regular earned",
+          "Missed deduction (already applied)",
+          "Additional regular hours",
+          "Holiday additions",
+          "Approved OT pay",
+          "Paid leave",
+          "Gross earned",
+        ],
+        [65, 120, 80, 95, 85, 85, 85, 75, 85],
+        employee.days.map((d) => [
+          displayDate(d.date, { month: "short", year: "2-digit" }),
+          status(d),
+          money(d.regular_cents),
+          money(d.deduction_cents),
+          money(d.additional_regular_cents || 0),
+          money(d.holiday_cents || 0),
+          money(d.ot_cents),
+          money(d.leave_cents),
+          money(d.total_cents),
+        ]),
+        `Regular earned: ${money(t.regular_cents)}   |   Missed-time deduction (already applied): ${money(t.deduction_cents)}   |   Approved OT: ${money(t.ot_cents)}   |   Paid leave: ${money(t.leave_cents)}   |   Holiday additions: ${money(t.holiday_cents || 0)}   |   Additional regular hours: ${money(t.additional_regular_cents || 0)}   |   Gross earnings: ${money(t.gross_cents)}. Gross = regular earned + additional regular hours + holiday additions + approved OT + paid leave. Do not subtract the deduction again.`,
+      );
+    const holidayDays = employee.days.filter((d) => d.holiday_name);
+    if (holidayDays.length)
+      table(
+        employee,
+        "Holiday pay details",
+        [
+          "Work date",
+          "Holiday / rate / actual calendar date",
+          "Additional regular hours",
+          "Holiday addition",
+          "OT pay (already in earnings)",
+          "Gross earned",
+        ],
+        [70, 300, 100, 100, 105, 100],
+        holidayDays.map((d) => [
+          displayDate(d.date),
+          holidayDayDescription(d),
+          money(d.additional_regular_cents || 0),
+          money(d.holiday_cents || 0),
+          money(d.ot_cents),
+          money(d.total_cents),
+        ]),
+        "Holiday additions include eligible unworked regular-holiday pay or the premium on worked hours. Holiday overtime is included in OT pay above, not added again. Calendar evidence is frozen for finalized days.",
+      );
   }
   const pages = doc.getPages();
   pages.forEach((page, index) => {
@@ -356,7 +386,7 @@ export async function createTimesheetPdf(
       );
     text(
       page,
-      `${index + 1 + (options.pageOffset||0)} / ${pages.length + (options.pageOffset||0)}`,
+      `${index + 1 + (options.pageOffset || 0)} / ${pages.length + (options.pageOffset || 0)}`,
       width - margin - 44,
       31,
       8,

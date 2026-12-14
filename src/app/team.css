@@ -4,6 +4,104 @@
   background: transparent;
   text-align: left;
 }
+.holiday-revision {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.holiday-revision p {
+  margin: 4px 0;
+}
+.holiday-body {
+  padding: 20px 24px;
+  display: grid;
+  gap: 18px;
+}
+.holiday-review-card,
+.holiday-editor {
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  border-radius: 12px;
+  padding: 20px;
+}
+.holiday-review-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.holiday-review-card p,
+.holiday-review-card li {
+  font-size: 13px;
+  margin-block: 8px;
+}
+.holiday-check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 10px 0;
+}
+.holiday-check input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 3px;
+  accent-color: var(--burgundy);
+}
+.holiday-year {
+  max-width: 160px;
+}
+.holiday-settings summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.holiday-settings form .button {
+  justify-self: start;
+}
+.holiday-description {
+  white-space: normal;
+  min-width: 210px;
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.holiday-earnings {
+  border-top: 1px solid var(--line);
+  padding: 16px 24px;
+}
+.holiday-earnings dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+  margin: 0 0 8px;
+}
+.holiday-earnings dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.holiday-earnings dd {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 5px 0 0;
+}
+.holiday-earnings p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+@media (max-width: 640px) {
+  .holiday-body,
+  .holiday-earnings {
+    padding: 16px;
+  }
+  .holiday-review-card,
+  .holiday-editor {
+    padding: 16px;
+  }
+}
 .staff-nav.active {
   background: var(--lime);
   color: var(--forest);

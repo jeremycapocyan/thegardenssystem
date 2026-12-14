@@ -91,6 +91,8 @@ export function PayrollCutoffSummary({
           <div className="cutoff-metrics">
             {[
               ["Gross earnings", report.totals.gross_cents],
+              ["Holiday additions", report.totals.holiday_cents||0],
+              ["Additional regular hours", report.totals.additional_regular_cents||0],
               ["Advance deductions", report.totals.recovery_cents],
               ["Actual salary paid", report.totals.paid_cents],
               ["Remaining balance", report.totals.balance_cents],
@@ -116,6 +118,7 @@ export function PayrollCutoffSummary({
                   <th>Employee</th>
                   <th>Status</th>
                   <th>Gross earnings</th>
+                  <th>Holiday additions</th>
                   <th>Advance deduction</th>
                   <th>Salary payable</th>
                   <th>Paid</th>
@@ -146,6 +149,7 @@ export function PayrollCutoffSummary({
                       )}
                     </td>
                     <td>{money(e.gross_cents)}</td>
+                    <td>{money(e.holiday_cents || 0)}</td>
                     <td>{money(e.recovery_cents)}</td>
                     <td>
                       <strong>{money(e.payable_cents)}</strong>

@@ -1,5 +1,15 @@
 import { addDays, todayInManila, toDate } from "./finance";
 import { payrollBounds, type CutoffRule } from "./payroll-periods";
+import {
+  applyHolidayPayroll,
+  type Holiday,
+  type HolidayPolicy,
+  type HolidayYear,
+  type HolidayReview,
+  type HolidayEligibility,
+  type HolidayFields,
+} from "./holiday-pay";
+import { seededHolidayCalendar, HOLIDAY_RULE_SOURCE } from "./holiday-calendar";
 
 export interface Employee {
   id: string;
@@ -21,6 +31,7 @@ export interface Schedule {
   end_time?: string;
 }
 export interface ScheduleOverride {
+  rest_day_for_premium?: boolean | null;
   id: string;
   employee_id: string;
   work_date: string;
@@ -75,7 +86,8 @@ export interface Recovery {
   payroll_id: string;
   amount_cents: number;
 }
-export interface PayrollDay {
+export interface PayrollDay extends HolidayFields {
+  holiday_overtime_seconds?: number;
   date: string;
   status: string;
   scheduled: boolean;
@@ -99,6 +111,14 @@ export interface PayrollDay {
   total_cents: number;
 }
 export interface PayrollPreview {
+  holiday_cents?: number;
+  additional_regular_cents?: number;
+  holiday_policy?: HolidayPolicy;
+  holiday_calendar?: Holiday[];
+  holiday_years?: HolidayYear[];
+  holiday_fingerprint?: string;
+  holiday_review_fingerprint?: string;
+  holiday_calendar_reviewed?: boolean;
   employee_id: string;
   period_start: string;
   period_end: string;
@@ -127,6 +147,12 @@ export interface Payroll {
   finalized_at: string;
 }
 export interface TeamData {
+  holiday_command_keys?: Record<string, string>;
+  holiday_policy?: HolidayPolicy | null;
+  holidays?: Holiday[];
+  holiday_years?: HolidayYear[];
+  holiday_reviews?: HolidayReview[];
+  holiday_eligibility?: HolidayEligibility[];
   payment_corrections?: {
     payment_id: string;
     action: string;
@@ -406,23 +432,28 @@ export function previewPayroll(
   );
   const gross_cents = sum("total_cents"),
     recovery_cents = Math.min(gross_cents, advance_balance_cents);
-  return {
-    employee_id: eid,
-    period_start: start,
-    period_end: end,
-    days,
-    blockers,
-    regular_cents: sum("regular_cents"),
-    deduction_cents: sum("deduction_cents"),
-    ot_cents: sum("ot_cents"),
-    leave_cents: sum("leave_cents"),
-    gross_cents,
-    advance_balance_cents,
-    recovery_cents,
-    payable_cents: gross_cents - recovery_cents,
-    daily_cents: 65000,
-    hourly_cents: 8125,
-  };
+  return applyHolidayPayroll(
+    data,
+    eid,
+    {
+      employee_id: eid,
+      period_start: start,
+      period_end: end,
+      days,
+      blockers,
+      regular_cents: sum("regular_cents"),
+      deduction_cents: sum("deduction_cents"),
+      ot_cents: sum("ot_cents"),
+      leave_cents: sum("leave_cents"),
+      gross_cents,
+      advance_balance_cents,
+      recovery_cents,
+      payable_cents: gross_cents - recovery_cents,
+      daily_cents: 65000,
+      hourly_cents: 8125,
+    },
+    now,
+  );
 }
 export function demoTeam(): TeamData {
   const data = emptyTeam();
@@ -430,6 +461,17 @@ export function demoTeam(): TeamData {
     { effective_from: "2000-01-01", first_day: 15, second_day: 31 },
     { effective_from: "2026-11-01", first_day: 12, second_day: 28 },
   ];
+  Object.assign(data, seededHolidayCalendar(), {
+    holiday_policy: {
+      id: "sample-holiday-policy",
+      effective_from: employeePeriod("2026-12-15", data.cutoff_rules),
+      location: "Quezon City, Metro Manila",
+      rule_version: "ph-holiday-2026-v1",
+      source_url: HOLIDAY_RULE_SOURCE,
+    },
+    holiday_reviews: [],
+    holiday_eligibility: [],
+  });
   const today = todayInManila();
   const start = employeePeriod(today, data.cutoff_rules);
   const lastPeriod = employeePeriod(addDays(start, -1), data.cutoff_rules);

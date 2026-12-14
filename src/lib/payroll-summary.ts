@@ -1,5 +1,7 @@
 import { payrollEnd, previewPayroll, type TeamData } from "./team";
 export interface CutoffEmployee {
+  holiday_cents?: number;
+  additional_regular_cents?: number;
   employee_id: string;
   name: string;
   employee_code: string;
@@ -13,6 +15,8 @@ export interface CutoffEmployee {
   balance_cents: number;
 }
 export interface CutoffTotals {
+  holiday_cents?: number;
+  additional_regular_cents?: number;
   gross_cents: number;
   recovery_cents: number;
   payable_cents: number;
@@ -40,6 +44,10 @@ export function sumCutoffEmployees(people: CutoffEmployee[]): CutoffTotals {
     draft_count: 0,
   };
   for (const e of people) {
+    totals.holiday_cents = (totals.holiday_cents || 0) + (e.holiday_cents || 0);
+    totals.additional_regular_cents =
+      (totals.additional_regular_cents || 0) +
+      (e.additional_regular_cents || 0);
     for (const key of [
       "gross_cents",
       "recovery_cents",
@@ -87,6 +95,8 @@ export function demoCutoffSummary(
         employee_code: e.employee_code || "",
         active: e.active,
         finalized: !!frozen,
+        holiday_cents: preview.holiday_cents || 0,
+        additional_regular_cents: preview.additional_regular_cents || 0,
         blockers: frozen ? [] : preview.blockers,
         gross_cents: gross,
         recovery_cents: recovery,

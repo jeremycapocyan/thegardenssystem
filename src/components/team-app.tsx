@@ -32,6 +32,9 @@ import { TimesheetsPanel } from "./timesheets-panel";
 import { EmployeePinPanel } from "./employee-pin-panel";
 import { PayrollCutoffSummary } from "./payroll-cutoff-summary";
 import { PayrollCutoffSettings } from "./payroll-cutoff-settings";
+import { HolidaySettings } from "./holiday-settings";
+import { HolidayEarnings } from "./holiday-earnings";
+import { holidayDayDescription } from "@/lib/holiday-pay";
 import { PayrollGmailSettings } from "./payroll-gmail-settings";
 import { PayrollReportDialog } from "./payroll-report-dialog";
 import { PaymentCorrectionDialog } from "./payment-correction-dialog";
@@ -366,6 +369,8 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
           "Missed time deduction (PHP)",
           "Overtime (PHP)",
           "Paid leave (PHP)",
+          "Holiday additions (PHP)",
+          "Additional regular hours (PHP)",
           "Gross (PHP)",
           "Advance recovery (PHP)",
           "Salary payable (PHP)",
@@ -380,6 +385,8 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
           report.deduction_cents / 100,
           report.ot_cents / 100,
           report.leave_cents / 100,
+          (report.holiday_cents || 0) / 100,
+          (report.additional_regular_cents || 0) / 100,
           report.gross_cents / 100,
           report.recovery_cents / 100,
           report.payable_cents / 100,
@@ -399,6 +406,9 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
           "Regular (PHP)",
           "OT (PHP)",
           "Paid leave (PHP)",
+          "Holiday additions (PHP)",
+          "Additional regular hours (PHP)",
+          "Holiday / rate",
           "Total (PHP)",
         ],
         ...report.days.map((d) => [
@@ -413,6 +423,9 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
           d.regular_cents / 100,
           d.ot_cents / 100,
           d.leave_cents / 100,
+          (d.holiday_cents || 0) / 100,
+          (d.additional_regular_cents || 0) / 100,
+          holidayDayDescription(d),
           d.total_cents / 100,
         ]),
       ]),
@@ -855,6 +868,12 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                           <strong>{money(report?.deduction_cents || 0)}</strong>
                         </div>
                       </div>
+                      {report && (
+                        <HolidayEarnings
+                          report={report}
+                          onSettings={admin ? () => nav("cutoffs") : undefined}
+                        />
+                      )}
                       {report && report.blockers.length > 0 && !statement && (
                         <p className="staff-info">
                           {report.blockers.length} item(s) need attention before
@@ -931,6 +950,11 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                     onDemoSave={team.changeDemoCutoffs}
                   />
                   <PayrollGmailSettings />
+                  <HolidaySettings
+                    data={data}
+                    period={period}
+                    command={team.command}
+                  />
                 </>
               )}
               {tab === "pin" && employeeRole && employee && (
@@ -1221,6 +1245,14 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                 <strong>{money(report.leave_cents)}</strong>
                               </div>
                             </div>
+                            <HolidayEarnings
+                              report={report}
+                              onSettings={
+                                admin && !statement
+                                  ? () => nav("cutoffs")
+                                  : undefined
+                              }
+                            />
                             {statement ? (
                               <p className="staff-info">
                                 Finalized{" "}
@@ -1330,6 +1362,7 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                 <th>Status</th>
                                 <th>Missed time</th>
                                 <th>Overtime</th>
+                                <th>Holiday / rate</th>
                                 <th className="number">Earned</th>
                                 {admin && <th>Actions</th>}
                               </tr>
@@ -1385,6 +1418,21 @@ export function TeamApp({ scan = false }: { scan?: boolean }) {
                                         {d.ot_reviewed
                                           ? `${duration(d.approved_ot_seconds)} approved`
                                           : "Needs approval"}
+                                      </small>
+                                    )}
+                                  </td>
+                                  <td className="holiday-description">
+                                    {holidayDayDescription(d)}
+                                    {(d.holiday_cents || 0) > 0 && (
+                                      <small className="staff-block">
+                                        Holiday addition{" "}
+                                        {money(d.holiday_cents || 0)}
+                                      </small>
+                                    )}
+                                    {(d.additional_regular_cents || 0) > 0 && (
+                                      <small className="staff-block">
+                                        Additional regular hours{" "}
+                                        {money(d.additional_regular_cents || 0)}
                                       </small>
                                     )}
                                   </td>

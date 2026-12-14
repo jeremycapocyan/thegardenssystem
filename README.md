@@ -70,6 +70,18 @@ The migration seeds categories only. Live transaction logs begin empty. There is
 
 ## Employees, attendance, and payroll
 
+### Quezon City holiday payroll
+
+In **Employees & payroll → Payroll settings → Quezon City holiday pay**, review the cutoff calendar before finalization. The national, NCR and Quezon City base calendars for 2026–2027 are preloaded with official references. Add subsequent proclamations (including the separately declared Eid dates) using **Add holiday**, then confirm the cutoff review. A calendar revision invalidates draft reviews; saved payroll and previously generated PDFs retain their original evidence.
+
+Holiday pay applies from the cutoff containing **December 15, 2026**, using the existing ₱81.25 hourly rate. Worked regular holidays use 200% (260% on a designated rest day); special non-working holidays use 130% (150% on a designated rest day). Special working days retain ordinary pay. Eligible unworked regular holidays receive the employee's scheduled base pay as the company's voluntary benefit. HR can resolve missing preceding-workday evidence with a reason; it cannot remove a verified entitlement. Full-day paid leave is not counted twice.
+
+Holiday overtime begins after eight eligible worked hours and uses 130% of the applicable holiday hourly rate. Approved additional hours following a shorter scheduled shift are paid at the holiday day rate until the eight-hour threshold. Manila midnight splits holiday rates while keeping the original attendance shift date. The dated override's **Holiday rest-day classification** is independent of its shift hours.
+
+Previews, cutoff totals, timesheet PDFs, payroll CSVs and newly generated finalized reports show holiday additions and additional regular hours separately. These are included in gross pay; do not add them again or subtract missed-time deductions twice. Finalization does not create an expense—only an actual salary payment does. Earlier finalized statements and older draft periods retain the previous calculation. Ordinary-day overtime premiums, ordinary rest-day premiums, night differential and statutory deductions are outside this holiday-only addition.
+
+Rates and eligibility reference: [DOLE statutory benefits handbook](https://nwpc.dole.gov.ph/wp-content/uploads/2024/11/Workers-Statutory-Monetary-Benefits-Handbook-2024-Edition.pdf). Local calendar: [RA 6741, August 19](https://lawphil.net/statutes/repacts/ra1989/ra_6741_1989.html) and [RA 12218, January 6 special working day](https://lawphil.net/statutes/repacts/ra2025/ra_12218_2025.html).
+
 Open **Employees & payroll** from Jeremy's finance sidebar, or visit `/team/`.
 
 1. **Employees:** add each person's name, email, employment start, schedule effective date, recurring workdays, and scheduled start/finish times in Manila time. Unchecked days are rest days. Save, then choose **Invite / resend**. The employee uses the email link to set their own password. An invited employee automatically opens `/employee/` after sign-in and cannot access finance or another person's records.

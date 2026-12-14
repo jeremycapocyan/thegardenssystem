@@ -13,6 +13,8 @@ export interface TimesheetDay extends PayrollDay {
   recorded_seconds: number | null;
 }
 export interface TimesheetTotals {
+  holiday_cents?: number;
+  additional_regular_cents?: number;
   regular_cents: number;
   deduction_cents: number;
   ot_cents: number;
@@ -49,6 +51,8 @@ export function validateTimesheetRange(start: string, end: string) {
 }
 export function sumTimesheetDays(days: TimesheetDay[]): TimesheetTotals {
   const sums: TimesheetTotals = {
+    holiday_cents: 0,
+    additional_regular_cents: 0,
     regular_cents: 0,
     deduction_cents: 0,
     ot_cents: 0,
@@ -62,9 +66,9 @@ export function sumTimesheetDays(days: TimesheetDay[]): TimesheetTotals {
   };
   for (const day of days)
     for (const key of Object.keys(sums) as (keyof TimesheetTotals)[])
-      sums[key] += Number(
-        key === "gross_cents" ? day.total_cents : day[key] || 0,
-      );
+      sums[key] =
+        (sums[key] || 0) +
+        Number(key === "gross_cents" ? day.total_cents : day[key] || 0);
   return sums;
 }
 // Sample mode only. Live reports are assembled in one stable PostgreSQL snapshot.
