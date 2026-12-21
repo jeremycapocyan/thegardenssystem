@@ -38,6 +38,7 @@ import {
   Users,
   Wallet,
   TrendingUp,
+  Target,
   X,
 } from "lucide-react";
 import { useWorkspace } from "./workspace-provider";
@@ -82,6 +83,9 @@ import { emptyPartnerCash, partnerCashCsvRows } from "@/lib/partner-cash";
 const RefundsPanel = dynamic(() =>
   import("./refunds-panel").then((m) => m.RefundsPanel),
 );
+const MonthlyForecast = dynamic(() =>
+  import("./monthly-forecast").then((m) => m.MonthlyForecast),
+);
 const RefundActionSummary = dynamic(() =>
   import("./refund-action-summary").then((m) => m.RefundActionSummary),
 );
@@ -115,6 +119,12 @@ const navigation = [
   },
   { view: "roi", href: "/roi/", label: "ROI tracker", icon: TrendingUp },
   {
+    view: "forecast",
+    href: "/break-even/",
+    label: "Break-even plan",
+    icon: Target,
+  },
+  {
     view: "balances",
     href: "/balances/",
     label: "Cash & balances",
@@ -133,10 +143,17 @@ const navigationGroups: { label: string; views: View[] }[] = [
     label: "MONEY",
     views: ["dashboard", "income", "expenses", "balances", "refunds"],
   },
-  { label: "PLANNING", views: ["bills", "installments", "payouts", "roi"] },
+  {
+    label: "PLANNING",
+    views: ["forecast", "bills", "installments", "payouts", "roi"],
+  },
   { label: "MANAGEMENT", views: ["settings"] },
 ];
 const headings: Record<View, { title: string; subtitle: string }> = {
+  forecast: {
+    title: "Your monthly break-even plan",
+    subtitle: "Know the income needed to cover costs and planned payments.",
+  },
   refunds: {
     title: "Refunds & booking requests",
     subtitle:
@@ -1236,16 +1253,19 @@ export function FinanceApp({ view }: { view: View }) {
                   Upload Onda PDF
                 </button>
               )}
-              {view !== "settings" && canViewFinance(ws.profile) && (
-                <button
-                  className="button secondary"
-                  onClick={() => setReportOpen(true)}
-                >
-                  <FileText size={16} />
-                  <span>Generate PDF report</span>
-                </button>
-              )}
               {view !== "settings" &&
+                view !== "forecast" &&
+                canViewFinance(ws.profile) && (
+                  <button
+                    className="button secondary"
+                    onClick={() => setReportOpen(true)}
+                  >
+                    <FileText size={16} />
+                    <span>Generate PDF report</span>
+                  </button>
+                )}
+              {view !== "settings" &&
+                view !== "forecast" &&
                 view !== "roi" &&
                 view !== "balances" &&
                 view !== "refunds" && (
@@ -1256,6 +1276,7 @@ export function FinanceApp({ view }: { view: View }) {
                 )}
               {admin &&
                 view !== "settings" &&
+                view !== "forecast" &&
                 view !== "roi" &&
                 view !== "balances" &&
                 view !== "refunds" && (
@@ -1292,61 +1313,84 @@ export function FinanceApp({ view }: { view: View }) {
               {ws.error || pageError}
             </div>
           )}
-          {view !== "settings" && view !== "roi" && view !== "refunds" && (
-            <section className="period-bar" aria-label="Report date controls">
-              <div className="period-controls">
-                <div className="segmented" aria-label="Reporting period">
-                  {(["daily", "weekly", "monthly"] as const).map((p) => (
-                    <button
-                      key={p}
-                      className={period === p ? "selected" : ""}
-                      aria-pressed={period === p}
-                      onClick={() => setPeriod(p)}
-                    >
-                      {p[0].toUpperCase() + p.slice(1)}
-                    </button>
-                  ))}
+          {view !== "settings" &&
+            view !== "roi" &&
+            view !== "refunds" &&
+            view !== "forecast" && (
+              <section className="period-bar" aria-label="Report date controls">
+                <div className="period-controls">
+                  <div className="segmented" aria-label="Reporting period">
+                    {(["daily", "weekly", "monthly"] as const).map((p) => (
+                      <button
+                        key={p}
+                        className={period === p ? "selected" : ""}
+                        aria-pressed={period === p}
+                        onClick={() => setPeriod(p)}
+                      >
+                        {p[0].toUpperCase() + p.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="date-control">
+                    <CalendarDays size={16} />
+                    <span className="sr-only">Reference date</span>
+                    <input
+                      aria-label="Reference date"
+                      type="date"
+                      value={reference}
+                      onChange={(e) => {
+                        if (e.target.value) setReference(e.target.value);
+                      }}
+                    />
+                  </label>
                 </div>
-                <label className="date-control">
-                  <CalendarDays size={16} />
-                  <span className="sr-only">Reference date</span>
-                  <input
-                    aria-label="Reference date"
-                    type="date"
-                    value={reference}
-                    onChange={(e) => {
-                      if (e.target.value) setReference(e.target.value);
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="period-caption">
-                <span>
-                  {displayDate(range.start)}
-                  {range.start !== range.end
-                    ? ` — ${displayDate(range.end)}`
-                    : ""}
-                </span>
-                {ws.mode === "live" && (
-                  <button
-                    className={`icon-button ${refreshing ? "spin" : ""}`}
-                    aria-label="Refresh shared records"
-                    disabled={refreshing}
-                    onClick={async () => {
-                      setRefreshing(true);
-                      await ws.refresh();
-                      setRefreshing(false);
-                    }}
-                  >
-                    <RefreshCw size={15} />
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
+                <div className="period-caption">
+                  <span>
+                    {displayDate(range.start)}
+                    {range.start !== range.end
+                      ? ` — ${displayDate(range.end)}`
+                      : ""}
+                  </span>
+                  {ws.mode === "live" && (
+                    <button
+                      className={`icon-button ${refreshing ? "spin" : ""}`}
+                      aria-label="Refresh shared records"
+                      disabled={refreshing}
+                      onClick={async () => {
+                        setRefreshing(true);
+                        await ws.refresh();
+                        setRefreshing(false);
+                      }}
+                    >
+                      <RefreshCw size={15} />
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
 
           {view === "dashboard" && (
             <>
+              <Link
+                className="panel forecast-dashboard-link"
+                href="/break-even/"
+                style={{
+                  display: "flex",
+                  gap: 16,
+                  padding: 20,
+                  alignItems: "center",
+                  marginBottom: 20,
+                }}
+              >
+                <Target size={24} aria-hidden="true" />
+                <span style={{ flex: 1 }}>
+                  <strong>How much income do we need to break even?</strong>
+                  <small style={{ display: "block" }}>
+                    Plan monthly costs and see your daily income target.
+                  </small>
+                </span>
+                <ArrowUpRight size={20} aria-hidden="true" />
+              </Link>
               <div className="stats-grid">
                 <Stat
                   label="Total income"
@@ -2050,6 +2094,7 @@ export function FinanceApp({ view }: { view: View }) {
               <RoiTracker />
             </>
           )}
+          {view === "forecast" && <MonthlyForecast />}
           {view === "balances" && <CashBalances />}
           {view === "refunds" && <RefundsPanel />}
           {view === "settings" && (

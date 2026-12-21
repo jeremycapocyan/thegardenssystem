@@ -11,6 +11,7 @@ export type View =
   | "installments"
   | "payouts"
   | "roi"
+  | "forecast"
   | "balances"
   | "refunds"
   | "settings";

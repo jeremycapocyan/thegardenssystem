@@ -68,6 +68,18 @@ Supabase provides authentication and PostgreSQL. Only explicitly provisioned mem
 
 The migration seeds categories only. Live transaction logs begin empty. There is no automatic Excel import or opening balance; the sample records are separate.
 
+## Monthly break-even planning
+
+Open **Planning → Break-even plan** (`/break-even/`). Select a calendar month, enter the full-month payroll and other operating budgets, and review the additional variable-cost percentage. Costs already included in registered fixed bills, payroll, or the percentage must not be repeated in another budget. Income targets use the same after-Onda-fee amounts as Income; do not deduct Onda fees again.
+
+**Operating break-even** is `(fixed bills + payroll budget + other monthly operating costs) ÷ (1 − variable-cost percentage)`, using the [contribution-margin method](https://www.sba.gov/counseling/plan-your-business/). The main **monthly income target** also includes scheduled installment payments, partner repayments and any additional cash commitments in the numerator. This is a budget estimate for covering payments, separate from recorded operating results, owner payouts and ROI. Financing principal, interest, depreciation and taxes are not automatically separated or supplied.
+
+Fixed bills use the selected month's effective terms. Installment and active Partner Advance schedules adjust final payments and prepayments made before that month. Current-month payments remain part of the full-month target; earlier arrears are entered explicitly under Other cash commitments. A partner repayment override replaces the scheduled total. Historical direct-to-supplier reimbursement plans can be included in that override. Outstanding capital and the full outstanding debt balance are not added as monthly costs.
+
+An HR-authorized finance admin can choose **Estimate payroll from HR schedules**, review its assumptions, and use that aggregate as the payroll budget. It assumes full scheduled attendance and eligible unworked regular-holiday benefits, accounts for effective schedules, dated overrides and approved leave, and includes known holiday rates. Unscheduled overtime, future hires and employer contributions require a budget allowance. Missing schedules, calendar coverage or undated inactive employment require manual review. This calculation never changes earned wages or finalized payroll.
+
+Finance admins can save monthly assumptions; finance viewers can read the saved plan. Employees, HR-only admins and account-only managers cannot access the planning data. Saved budgets use optimistic versions and idempotent save keys. Saving a budget never creates income, expenses, payroll, repayments, cash movements or owner payouts. CSV exports identify saved budgets, incomplete plans and unsaved scenarios. Income progress respects the selected as-of date; the remaining daily target uses operating days strictly after that date. Withdrawable cash remains in Cash & balances.
+
 ## Employees, attendance, and payroll
 
 ### Quezon City holiday payroll

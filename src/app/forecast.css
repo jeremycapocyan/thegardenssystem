@@ -1,0 +1,307 @@
+.forecast-workspace {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.forecast-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px;
+}
+.forecast-controls .field {
+  min-width: 180px;
+  margin: 0;
+}
+.forecast-controls .badge {
+  align-self: center;
+}
+.forecast-controls .button {
+  min-height: 44px;
+}
+.forecast-kpis {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 20px;
+}
+.forecast-kpi {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.forecast-kpi > span {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
+}
+.forecast-kpi > strong {
+  font-size: clamp(23px, 2.5vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.forecast-kpi p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.forecast-kpi small {
+  font-size: 12px;
+}
+.forecast-primary {
+  background: var(--navy);
+  color: white;
+  border-color: var(--navy);
+}
+.forecast-primary > span,
+.forecast-primary p,
+.forecast-primary small {
+  color: #e3e9f1;
+}
+.forecast-primary .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.forecast-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  min-width: 0;
+}
+.forecast-section {
+  min-width: 0;
+  overflow: hidden;
+}
+.forecast-section .panel-heading {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.forecast-content {
+  padding: 24px;
+}
+.forecast-content p:first-child {
+  margin-top: 0;
+}
+.forecast-notice {
+  margin: 0;
+  padding: 16px 20px;
+  background: var(--cream);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.forecast-bar-row {
+  margin-bottom: 24px;
+}
+.forecast-bar-row > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.forecast-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--canvas);
+  overflow: hidden;
+}
+.forecast-track > span {
+  display: block;
+  height: 100%;
+  background: var(--burgundy);
+  border-radius: 6px;
+}
+.forecast-track > span.actual {
+  background: var(--navy);
+}
+.forecast-progress-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 20px 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.forecast-progress-totals dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.forecast-progress-totals dd {
+  margin: 8px 0 0;
+  font-size: 23px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.forecast-breakdown {
+  margin: 0 0 20px;
+}
+.forecast-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.forecast-breakdown dd {
+  margin: 0;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.forecast-subtotal {
+  font-weight: 650;
+  color: var(--burgundy);
+}
+.forecast-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.forecast-fieldset .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.forecast-fieldset .field small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 400;
+}
+.forecast-fieldset input,
+.forecast-fieldset select,
+.forecast-fieldset textarea {
+  width: 100%;
+  min-height: 44px;
+}
+.forecast-days {
+  border: 0;
+  padding: 0;
+  margin: 24px 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.forecast-days legend {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.forecast-days label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.forecast-days input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--burgundy);
+}
+.forecast-salary {
+  padding: 18px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+.forecast-salary p {
+  font-size: 14px;
+}
+.forecast-form-actions {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+.forecast-workspace .table-scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.forecast-workspace table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 620px;
+}
+.forecast-workspace td,
+.forecast-workspace th {
+  padding: 14px 20px;
+  text-align: left;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.forecast-workspace td:last-child,
+.forecast-workspace th:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.forecast-workspace th {
+  background: var(--canvas);
+  color: var(--muted);
+}
+.forecast-workspace .form-note a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.forecast-footer {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+@media (max-width: 1050px) {
+  .forecast-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .forecast-primary {
+    grid-column: 1/-1;
+  }
+  .forecast-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .forecast-kpis {
+    grid-template-columns: 1fr;
+  }
+  .forecast-fieldset .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .forecast-controls {
+    align-items: stretch;
+  }
+  .forecast-controls .field,
+  .forecast-controls .button {
+    width: 100%;
+    min-width: 0;
+  }
+  .forecast-controls .badge {
+    align-self: start;
+  }
+  .forecast-content,
+  .forecast-kpi {
+    padding: 20px;
+  }
+  .forecast-progress-totals {
+    grid-template-columns: 1fr;
+  }
+  .forecast-breakdown > div {
+    gap: 10px;
+  }
+  .forecast-kpi > strong {
+    font-size: 29px;
+  }
+}
